@@ -1,49 +1,47 @@
 # Supto Manager
 
-**A modern, free and privacy-friendly Android file manager.**
+**A free, privacy-conscious Android file manager with a clean Material 3 interface.**
 
-Supto Manager is an Android file manager with a clean Material 3 interface. It uses Android's Storage Access Framework: you explicitly choose the folder the app can access, and that access is retained by Android.
+## What is included in v1.1.0
+- Home dashboard and file-category shortcuts
+- Device media browsing through MediaStore: images, videos and audio
+- Document, archive and Downloads category filtering
+- Grid/list browsing, filename search and sort-by-name folder listing
+- Folder navigation, create folder and delete in the selected accessible tree
+- System file picker fallback
+- Launcher app icon and adaptive icon
+- Offline-first operation; no ads, analytics or account
 
-## Current features
-- Material 3 home screen and category shortcuts
-- Browse folders and files in the selected folder tree
-- Search names in the current folder
-- Grid and list layouts
-- Create folders
-- Delete files with Android document-provider permissions
-- Basic file type icons and file-size display
-- Storage tools overview
-- Offline operation; no ads, analytics, or account
+## Storage access
+For full shared-storage file browsing, Android 11+ requires the user to explicitly enable **Allow access to manage all files** from the app's special access settings screen. This is a sensitive Android permission and must be used only for a genuine file-management purpose. Users can deny it and use the system folder picker instead. Android still restricts protected app-private directories such as parts of Android/data and Android/obb. Media categories use MediaStore and request media permissions when needed. On Android 14+, users may grant access to selected photos/videos only.
 
-## App details
-- Display name: **Supto Manager**
-- Application ID: `com.supto.manager`
-- Version: `1.0.0`
-- Minimum Android: Android 8.0 (API 26)
-- Built with Kotlin, Jetpack Compose and Material 3
+Google Play distribution of apps requesting all-files access is subject to Google's policy review. This APK is currently intended for direct testing/distribution; Play Store publication needs a separate policy review.
 
 ## Build
-Use JDK 17 and Gradle 8.11.1:
+- JDK 17
+- Gradle 8.11.1
+- Kotlin + Jetpack Compose + Material 3
+
 ```bash
 gradle assembleDebug
 gradle assembleRelease
 ```
-APK output:
-- `app/build/outputs/apk/debug/app-debug.apk`
-- `app/build/outputs/apk/release/app-release-unsigned.apk`
 
-GitHub Actions builds both APK variants on every push to `main`. Download them from the workflow run's **Artifacts** section.
+Artifacts are published by GitHub Actions after successful builds.
 
-## Storage and privacy
-The app does not request broad all-files access. Use **Select storage** and grant access to a folder through Android's system picker. Android restricts some protected locations (including parts of `Android/data` and `Android/obb`). File access is limited to the folder tree you grant.
+## App details
+- Name: Supto Manager
+- Application ID: `com.supto.manager`
+- Version: `1.1.0`
+- Minimum Android: 8.0 (API 26)
 
 ## Roadmap
-- Copy, move, rename and multi-select
-- File preview and open/share intents
-- Recursive storage analysis and duplicate detection
-- Archive extraction and creation
-- SD-card and USB storage UX improvements
-- Signed release builds and versioned GitHub Releases
+- Copy, move, rename, multi-select and share actions
+- Image/video thumbnails and in-app preview
+- Recursive storage usage analysis and duplicate detection
+- ZIP extraction and archive creation
+- SD card and USB volume management
+- Secure folder and signed release builds
 
 ## License
 MIT
