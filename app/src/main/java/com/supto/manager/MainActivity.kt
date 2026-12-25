@@ -166,7 +166,7 @@ private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Uni
         categories.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 pair.forEach { (label, icon) ->
-                    Card(Modifier.weight(1f), onClick = choose, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Card(onClick = choose, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(icon, null, tint = Blue); Spacer(Modifier.width(10.dp)); Text(label, fontWeight = FontWeight.Medium, color = Navy)
                         }
