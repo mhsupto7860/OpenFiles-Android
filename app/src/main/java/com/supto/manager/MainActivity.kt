@@ -58,7 +58,6 @@ private fun SuptoApp() {
     var dialog by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
-    var category by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
 
