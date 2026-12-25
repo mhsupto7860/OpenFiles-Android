@@ -6,6 +6,8 @@ import android.provider.MediaStore
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -65,6 +67,7 @@ private fun SuptoApp() {
         permissionDenied = result.values.none { it }
         if (result.values.any { it }) mediaItems = loadMedia(context, category)
     }
+    val manageAccessLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, 3) }
@@ -74,7 +77,9 @@ private fun SuptoApp() {
             refresh++
         }
     }
-    val root = remember(treeUri, refresh) { treeUri?.let { DocumentFile.fromTreeUri(context, it) } }
+    val hasAllFilesAccess = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+    val root = remember(treeUri, refresh, hasAllFilesAccess) { treeUri?.let { DocumentFile.fromTreeUri(context, it) } ?: if (hasAllFilesAccess) DocumentFile.fromFile(Environment.getExternalStorageDirectory()) else null }
+    val requestStorageAccess = { if (Build.VERSION.SDK_INT >= 30 && !hasAllFilesAccess) { val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName)); runCatching { manageAccessLauncher.launch(intent) }.onFailure { manageAccessLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } } else picker.launch(treeUri) }
     val folder = current ?: root
     val files = remember(folder, refresh) {
         folder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase().orEmpty() }) ?: emptyList()
@@ -118,7 +123,7 @@ private fun SuptoApp() {
             }
         ) { padding ->
             when (tab) {
-                "Home" -> HomeScreen(Modifier.padding(padding), root != null, { picker.launch(treeUri) }, { tab = "Browse"; current = root }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root })
+                "Home" -> HomeScreen(Modifier.padding(padding), root != null, requestStorageAccess, { tab = "Browse"; current = root }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root })
                 "Tools" -> ToolsScreen(Modifier.padding(padding), files)
                 else -> Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -181,6 +186,7 @@ private fun SuptoApp() {
 private data class MediaEntry(val uri: Uri, val name: String, val mime: String, val size: Long)
 
 private fun mediaPermissions(category: String): List<String> {
+    if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()) return emptyList()
     if (Build.VERSION.SDK_INT >= 33) return when (category) {
         "Images" -> listOf(Manifest.permission.READ_MEDIA_IMAGES)
         "Videos" -> listOf(Manifest.permission.READ_MEDIA_VIDEO)
