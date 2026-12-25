@@ -46,6 +46,7 @@ private fun SuptoApp() {
     var treeUri by remember { mutableStateOf<Uri?>(null) }
     var current by remember { mutableStateOf<DocumentFile?>(null) }
     var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf<String?>(null) }
     var grid by remember { mutableStateOf(true) }
     var tab by remember { mutableStateOf("Home") }
     var refresh by remember { mutableIntStateOf(0) }
@@ -67,7 +68,7 @@ private fun SuptoApp() {
     val files = remember(folder, refresh) {
         folder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase().orEmpty() }) ?: emptyList()
     }
-    val shown = files.filter { it.name.orEmpty().contains(search, ignoreCase = true) }
+    val shown = files.filter { it.name.orEmpty().contains(search, ignoreCase = true) && matchesCategory(it, category) }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Page, surface = Color.White)) {
         Scaffold(
@@ -98,19 +99,19 @@ private fun SuptoApp() {
             }
         ) { padding ->
             when (tab) {
-                "Home" -> HomeScreen(Modifier.padding(padding), root != null, { picker.launch(treeUri) }, { tab = "Browse"; current = root })
+                "Home" -> HomeScreen(Modifier.padding(padding), root != null, { picker.launch(treeUri) }, { tab = "Browse"; current = root }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root })
                 "Tools" -> ToolsScreen(Modifier.padding(padding), files)
                 else -> Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (current != null && current != root) IconButton(onClick = { current = current?.parentFile; search = "" }) { Icon(Icons.Default.ArrowBack, "Back") }
-                        Text(folder?.name ?: "Browse files", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(category ?: folder?.name ?: "Browse files", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${shown.size} items", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                     }
-                    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search files and folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
+                    OutlinedTextField(search, { search = it; category = null }, Modifier.fillMaxWidth(), placeholder = { Text("Search files and folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
                     Spacer(Modifier.height(12.dp))
                     when {
                         folder == null -> EmptyState(Modifier.weight(1f)) { picker.launch(treeUri) }
-                        shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = Color.Gray) }
+                        shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (folder == null) "Choose a folder such as DCIM, Pictures or Download. Android does not allow selecting the storage root." else if (search.isBlank()) "No ${category ?: ""} found in this folder" else "No matching files", color = Color.Gray) }
                         grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }) }
                         }
@@ -138,12 +139,28 @@ private fun SuptoApp() {
     }
 }
 
+
+private fun matchesCategory(file: DocumentFile, category: String?): Boolean {
+    if (category == null) return true
+    if (file.isDirectory) return false
+    val ext = file.name?.substringAfterLast('.', "")?.lowercase().orEmpty()
+    return when (category) {
+        "Images" -> ext in setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "svg")
+        "Videos" -> ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi")
+        "Audio" -> ext in setOf("mp3", "wav", "m4a", "ogg", "flac", "aac")
+        "Documents" -> ext in setOf("pdf", "doc", "docx", "txt", "xls", "xlsx", "ppt", "pptx", "rtf", "csv")
+        "Downloads" -> true
+        "Archives" -> ext in setOf("zip", "rar", "7z", "tar", "gz")
+        else -> true
+    }
+}
+
 private fun openFile(file: DocumentFile, openFolder: (DocumentFile) -> Unit) {
     if (file.isDirectory) openFolder(file)
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Unit, browse: () -> Unit) {
+private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Unit, browse: () -> Unit, category: (String) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(8.dp))
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Navy), modifier = Modifier.fillMaxWidth()) {
@@ -166,7 +183,7 @@ private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Uni
         categories.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 pair.forEach { (label, icon) ->
-                    Card(onClick = choose, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Card(onClick = { category(label) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(icon, null, tint = Blue); Spacer(Modifier.width(10.dp)); Text(label, fontWeight = FontWeight.Medium, color = Navy)
                         }
