@@ -79,7 +79,7 @@ private fun SuptoApp() {
     }
     val hasAllFilesAccess = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
     val root = remember(treeUri, refresh, hasAllFilesAccess) { treeUri?.let { DocumentFile.fromTreeUri(context, it) } ?: if (hasAllFilesAccess) DocumentFile.fromFile(Environment.getExternalStorageDirectory()) else null }
-    val requestStorageAccess = { if (Build.VERSION.SDK_INT >= 30 && !hasAllFilesAccess) { val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName)); runCatching { manageAccessLauncher.launch(intent) }.onFailure { manageAccessLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } } else picker.launch(treeUri) }
+    val requestStorageAccess: () -> Unit = { if (Build.VERSION.SDK_INT >= 30 && !hasAllFilesAccess) { val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName)); runCatching { manageAccessLauncher.launch(intent) }.onFailure { manageAccessLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } } else picker.launch(treeUri) }
     val folder = current ?: root
     val files = remember(folder, refresh) {
         folder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase().orEmpty() }) ?: emptyList()
