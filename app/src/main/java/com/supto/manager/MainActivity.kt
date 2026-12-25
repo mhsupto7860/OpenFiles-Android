@@ -189,10 +189,10 @@ private fun mediaPermissions(category: String): List<String> {
     if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()) return emptyList()
     if (Build.VERSION.SDK_INT >= 30 && category in listOf("Documents", "Archives", "Downloads")) return emptyList()
     if (Build.VERSION.SDK_INT >= 33) return when (category) {
-        "Images" -> listOf(Manifest.permission.READ_MEDIA_IMAGES)
-        "Videos" -> listOf(Manifest.permission.READ_MEDIA_VIDEO)
+        "Images" -> if (Build.VERSION.SDK_INT >= 34) listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else listOf(Manifest.permission.READ_MEDIA_IMAGES)
+        "Videos" -> if (Build.VERSION.SDK_INT >= 34) listOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else listOf(Manifest.permission.READ_MEDIA_VIDEO)
         "Audio" -> listOf(Manifest.permission.READ_MEDIA_AUDIO)
-        else -> listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+        else -> if (Build.VERSION.SDK_INT >= 34) listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
     }
     return listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
@@ -207,8 +207,8 @@ private fun loadMedia(context: android.content.Context, category: String?): List
     val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
     val result = mutableListOf<MediaEntry>()
     runCatching {
-        val selection = if (category == "Downloads") MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?" else null
-        val selectionArgs = if (category == "Downloads") arrayOf("Download/%") else null
+        val selection = if (category == "Downloads" && Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?" else null
+        val selectionArgs = if (category == "Downloads" && Build.VERSION.SDK_INT >= 29) arrayOf("Download/%") else null
         context.contentResolver.query(collection, projection, selection, selectionArgs, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
