@@ -1,0 +1,1 @@
+# Supto Manager release rules
