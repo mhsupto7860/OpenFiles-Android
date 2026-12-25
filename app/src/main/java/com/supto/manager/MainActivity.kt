@@ -206,7 +206,9 @@ private fun loadMedia(context: android.content.Context, category: String?): List
     val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
     val result = mutableListOf<MediaEntry>()
     runCatching {
-        context.contentResolver.query(collection, projection, null, null, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")?.use { cursor ->
+        val selection = if (category == "Downloads") MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?" else null
+        val selectionArgs = if (category == "Downloads") arrayOf("Download/%") else null
+        context.contentResolver.query(collection, projection, selection, selectionArgs, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
@@ -285,7 +287,7 @@ private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Uni
                 Text(if (connected) "Browse and organize your selected folder." else "Choose a folder to start managing files securely.", color = Color(0xFFD4DCF1), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(18.dp))
                 Button(onClick = if (connected) browse else choose, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Navy)) {
-                    Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(if (connected) "Browse files" else "Select storage")
+                    Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(if (connected) "Browse files" else "Grant storage access")
                 }
             }
         }
