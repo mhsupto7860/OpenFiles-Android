@@ -85,7 +85,7 @@ private fun SuptoApp() {
         folder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase().orEmpty() }) ?: emptyList()
     }
     val shown = files.filter { it.name.orEmpty().contains(search, ignoreCase = true) }
-    LaunchedEffect(category, tab) {
+    LaunchedEffect(category, tab, refresh) {
         if (tab == "Browse" && category != null) {
             val missing = mediaPermissions(category!!).filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
             if (missing.isEmpty()) { permissionDenied = false; mediaItems = loadMedia(context, category) }
@@ -123,7 +123,7 @@ private fun SuptoApp() {
             }
         ) { padding ->
             when (tab) {
-                "Home" -> HomeScreen(Modifier.padding(padding), root != null, requestStorageAccess, { tab = "Browse"; current = root }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root })
+                "Home" -> HomeScreen(Modifier.padding(padding), root != null, requestStorageAccess, { tab = "Browse"; current = root }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root; if (chosen in listOf("Documents", "Archives", "Downloads") && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) requestStorageAccess() })
                 "Tools" -> ToolsScreen(Modifier.padding(padding), files)
                 else -> Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -187,6 +187,7 @@ private data class MediaEntry(val uri: Uri, val name: String, val mime: String, 
 
 private fun mediaPermissions(category: String): List<String> {
     if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()) return emptyList()
+    if (Build.VERSION.SDK_INT >= 30 && category in listOf("Documents", "Archives", "Downloads")) return emptyList()
     if (Build.VERSION.SDK_INT >= 33) return when (category) {
         "Images" -> listOf(Manifest.permission.READ_MEDIA_IMAGES)
         "Videos" -> listOf(Manifest.permission.READ_MEDIA_VIDEO)
