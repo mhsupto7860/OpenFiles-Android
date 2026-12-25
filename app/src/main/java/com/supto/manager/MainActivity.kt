@@ -278,42 +278,80 @@ private fun openFile(file: DocumentFile, openFolder: (DocumentFile) -> Unit) {
 @Composable
 private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Unit, browse: () -> Unit, category: (String) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(8.dp))
-        Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Navy), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(22.dp)) {
-                Text("YOUR STORAGE", color = Color(0xFFB8C8F4), style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(8.dp))
-                Text(if (connected) "Storage connected" else "All your files,\none simple place.", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(if (connected) "Browse and organize your selected folder." else "Choose a folder to start managing files securely.", color = Color(0xFFD4DCF1), style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(18.dp))
-                Button(onClick = if (connected) browse else choose, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Navy)) {
-                    Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(if (connected) "Browse files" else "Grant storage access")
-                }
-            }
-        }
-        Spacer(Modifier.height(22.dp))
-        Text("Explore categories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(12.dp))
-        val categories = listOf("Images" to Icons.Default.Image, "Videos" to Icons.Default.VideoLibrary, "Audio" to Icons.Default.AudioFile, "Documents" to Icons.Default.Description, "Downloads" to Icons.Default.Download, "Archives" to Icons.Default.FolderZip)
-        categories.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                pair.forEach { (label, icon) ->
+        OutlinedTextField(
+            value = "", onValueChange = {}, readOnly = true,
+            modifier = Modifier.fillMaxWidth().clickable { browse() },
+            placeholder = { Text("Search files on this device") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = { Icon(Icons.Default.Mic, null) },
+            shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = Color.White,
+                focusedContainerColor = Color.White,
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent
+            )
+        )
+        Spacer(Modifier.height(20.dp))
+        Text("Categories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
+        Spacer(Modifier.height(12.dp))
+        val categories = listOf(
+            Triple("Images", Icons.Default.Image, Color(0xFFE8F0FE)),
+            Triple("Videos", Icons.Default.VideoLibrary, Color(0xFFFCE8E6)),
+            Triple("Audio", Icons.Default.AudioFile, Color(0xFFF3E8FD)),
+            Triple("Documents", Icons.Default.Description, Color(0xFFE6F4EA)),
+            Triple("Downloads", Icons.Default.Download, Color(0xFFFFF4E5)),
+            Triple("Archives", Icons.Default.FolderZip, Color(0xFFE8EAED))
+        )
+        categories.chunked(3).forEach { group ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                group.forEach { (label, icon, tint) ->
                     Card(onClick = { category(label) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, null, tint = Blue); Spacer(Modifier.width(10.dp)); Text(label, fontWeight = FontWeight.Medium, color = Navy)
+                        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(48.dp).background(tint, CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(icon, null, tint = Navy, modifier = Modifier.size(24.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(label, color = Navy, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(8.dp))
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Shield, null, tint = Color(0xFF16865B)); Spacer(Modifier.width(12.dp))
-                Column { Text("Private by design", fontWeight = FontWeight.SemiBold); Text("Files stay on your device.", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Smartphone, null, tint = Blue)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Internal storage", color = Navy, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, null, tint = Color.Gray)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(if (connected) "Storage access is ready" else "Connect storage to browse folders and manage files", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = if (connected) browse else choose, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Default.FolderOpen, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (connected) "Open files" else "Set up storage access")
+                }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2FF))) {
+            Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Shield, null, tint = Blue)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Your files stay on your device", fontWeight = FontWeight.SemiBold, color = Navy)
+                    Text("No account or ads. You control file access.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
     }
 }
 
