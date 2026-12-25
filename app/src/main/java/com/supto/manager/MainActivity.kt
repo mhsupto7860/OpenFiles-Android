@@ -1,6 +1,11 @@
 package com.supto.manager
 
 import android.net.Uri
+import android.content.Intent
+import android.provider.MediaStore
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -53,7 +58,14 @@ private fun SuptoApp() {
     var dialog by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
+    var category by remember { mutableStateOf<String?>(null) }
+    var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
+    var permissionDenied by remember { mutableStateOf(false) }
 
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        permissionDenied = result.values.none { it }
+        if (result.values.any { it }) mediaItems = loadMedia(context, category)
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, 3) }
@@ -68,7 +80,15 @@ private fun SuptoApp() {
     val files = remember(folder, refresh) {
         folder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase().orEmpty() }) ?: emptyList()
     }
-    val shown = files.filter { it.name.orEmpty().contains(search, ignoreCase = true) && matchesCategory(it, category) }
+    val shown = files.filter { it.name.orEmpty().contains(search, ignoreCase = true) }
+    LaunchedEffect(category, tab) {
+        if (tab == "Browse" && category != null) {
+            val missing = mediaPermissions(category!!).filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (missing.isEmpty()) { permissionDenied = false; mediaItems = loadMedia(context, category) }
+            else mediaPermissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+    val filteredMedia = mediaItems.filter { it.name.contains(search, true) }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Page, surface = Color.White)) {
         Scaffold(
@@ -86,7 +106,7 @@ private fun SuptoApp() {
             bottomBar = {
                 NavigationBar(containerColor = Color.White) {
                     listOf("Home", "Browse", "Tools").forEach { item ->
-                        NavigationBarItem(selected = tab == item, onClick = { tab = item; if (item == "Home") current = root }, icon = {
+                        NavigationBarItem(selected = tab == item, onClick = { tab = item; if (item == "Home") { current = root; category = null } else if (item == "Browse") category = null }, icon = {
                             Icon(when(item) { "Home" -> Icons.Default.Home; "Browse" -> Icons.Default.Folder; else -> Icons.Default.Dashboard }, item)
                         }, label = { Text(item) })
                     }
@@ -109,9 +129,28 @@ private fun SuptoApp() {
                     }
                     OutlinedTextField(search, { search = it; category = null }, Modifier.fillMaxWidth(), placeholder = { Text("Search files and folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
                     Spacer(Modifier.height(12.dp))
-                    when {
+                    if (category != null) {
+                        when {
+                            permissionDenied -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Permission needed", fontWeight = FontWeight.SemiBold)
+                                    Text("Allow access to show your files.", color = Color.Gray)
+                                    Button(onClick = { mediaPermissionLauncher.launch(mediaPermissions(category!!).toTypedArray()) }) { Text("Grant permission") }
+                                }
+                            }
+                            filteredMedia.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(if (search.isBlank()) "No ${category!!.lowercase()} found" else "No matching files", color = Color.Gray)
+                            }
+                            grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(filteredMedia, key = { it.uri.toString() }) { item -> MediaCard(item) { openMedia(context, item) } }
+                            }
+                            else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
+                                items(filteredMedia, key = { it.uri.toString() }) { item -> MediaRow(item) { openMedia(context, item) } }
+                            }
+                        }
+                    } else when {
                         folder == null -> EmptyState(Modifier.weight(1f)) { picker.launch(treeUri) }
-                        shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (folder == null) "Choose a folder such as DCIM, Pictures or Download. Android does not allow selecting the storage root." else if (search.isBlank()) "No ${category ?: ""} found in this folder" else "No matching files", color = Color.Gray) }
+                        shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = Color.Gray) }
                         grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }) }
                         }
@@ -139,6 +178,75 @@ private fun SuptoApp() {
     }
 }
 
+
+private data class MediaEntry(val uri: Uri, val name: String, val mime: String, val size: Long)
+
+private fun mediaPermissions(category: String): List<String> {
+    if (Build.VERSION.SDK_INT >= 33) return when (category) {
+        "Images" -> listOf(Manifest.permission.READ_MEDIA_IMAGES)
+        "Videos" -> listOf(Manifest.permission.READ_MEDIA_VIDEO)
+        "Audio" -> listOf(Manifest.permission.READ_MEDIA_AUDIO)
+        else -> listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+    }
+    return listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+private fun loadMedia(context: android.content.Context, category: String?): List<MediaEntry> {
+    val collection = when (category) {
+        "Images" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        "Videos" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        "Audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        else -> MediaStore.Files.getContentUri("external")
+    }
+    val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
+    val result = mutableListOf<MediaEntry>()
+    runCatching {
+        context.contentResolver.query(collection, projection, null, null, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameCol) ?: "Unnamed"
+                val ext = name.substringAfterLast('.', "").lowercase()
+                val ok = when (category) {
+                    "Documents" -> ext in setOf("pdf","doc","docx","txt","rtf","xls","xlsx","ppt","pptx","csv","odt")
+                    "Archives" -> ext in setOf("zip","rar","7z","tar","gz")
+                    else -> true
+                }
+                if (ok) result.add(MediaEntry(Uri.withAppendedPath(collection, cursor.getLong(idCol).toString()), name, cursor.getString(mimeCol) ?: "*/*", cursor.getLong(sizeCol)))
+            }
+        }
+    }
+    return result
+}
+
+private fun openMedia(context: android.content.Context, item: MediaEntry) {
+    val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(item.uri, item.mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    runCatching { context.startActivity(intent) }
+}
+
+@Composable
+private fun MediaCard(item: MediaEntry, click: () -> Unit) {
+    Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.padding(14.dp)) {
+            Icon(Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(42.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Navy)
+            Text(humanSize(item.size), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun MediaRow(item: MediaEntry, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Medium); Text(humanSize(item.size), color = Color.Gray, style = MaterialTheme.typography.labelSmall) }
+    }
+    HorizontalDivider(color = Color(0xFFE9ECF2))
+}
 
 private fun matchesCategory(file: DocumentFile, category: String?): Boolean {
     if (category == null) return true
