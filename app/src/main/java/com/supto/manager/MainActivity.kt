@@ -1034,6 +1034,7 @@ private fun unzipInto(context: android.content.Context, archive: DocumentFile, d
                     val safe = entry.name.replace('\\', '/')
                     require(!safe.startsWith('/') && safe.split('/').none { it == ".." || it == "." }) { "Unsafe ZIP path" }
                     val parts = safe.split('/').filter { it.isNotBlank() }
+                    require(parts.none { !isSafeItemName(it) }) { "Unsafe ZIP entry name" }
                     if (parts.isNotEmpty()) {
                         var parent = destination
                         parts.dropLast(1).forEach { part ->
