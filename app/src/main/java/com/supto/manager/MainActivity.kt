@@ -552,6 +552,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val stats = remember(files) { scanStorage(files) }
+    val largest = remember(files) { findLargestFiles(files, 10) }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Storage tools", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(16.dp))
@@ -563,6 +564,10 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
                 Text("Accessible subfolders are included.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
             }
         }
+        Spacer(Modifier.height(14.dp))
+        Text("Largest files", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (largest.isEmpty()) Text("No files found in the selected folder.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        else largest.forEach { file -> ListItem(headlineContent = { Text(file.name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text(humanSize(file.length())) }, leadingContent = { Icon(iconFor(file.name), null, tint = Blue) }, trailingContent = { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open file") } }) }
         Spacer(Modifier.height(14.dp))
         Text("ZIP tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Button(enabled = folder != null && !busy, onClick = {
@@ -584,6 +589,17 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     message?.let { AlertDialog(onDismissRequest = { message = null }, title = { Text("Storage tools") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
+private fun findLargestFiles(items: List<DocumentFile>, limit: Int): List<DocumentFile> {
+    val result = mutableListOf<DocumentFile>()
+    val pending = ArrayDeque<DocumentFile>()
+    items.forEach { pending.add(it) }
+    var visited = 0
+    while (pending.isNotEmpty() && visited < 10000) {
+        val item = pending.removeLast(); visited++
+        if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } } else result.add(item)
+    }
+    return result.sortedByDescending { it.length() }.take(limit)
+}
 private fun scanStorage(items: List<DocumentFile>): Triple<Long, Int, Int> {
     var bytes = 0L; var count = 0; var dirs = 0
     val pending = ArrayDeque<DocumentFile>(); items.forEach { pending.add(it) }
