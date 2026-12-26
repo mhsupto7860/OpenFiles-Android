@@ -70,6 +70,8 @@ private fun SuptoApp() {
     var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
+    var detailsTarget by remember { mutableStateOf<DocumentFile?>(null)
+    var bulkDeleteDialog by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -168,6 +170,7 @@ private fun SuptoApp() {
                             Text("${selectedUris.size} selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                             TextButton(onClick = { selectedUris.clear(); selectedUris.addAll(shown.map { it.uri.toString() }) }) { Text("Select all") }
                             TextButton(onClick = { selectedUris.forEach { if (!favoriteUris.contains(it)) favoriteUris.add(it) }; prefs.edit().putStringSet("favorites", favoriteUris.toSet()).apply(); selectedUris.clear(); notice = "Added to favorites" }) { Text("Favorite") }
+                            TextButton(onClick = { bulkDeleteDialog = true }) { Text("Delete") }
                             TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = false; selectedUris.clear(); notice = "Copied to clipboard" }) { Text("Copy") }
                             TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = true; selectedUris.clear(); notice = "Ready to move" }) { Text("Cut") }
                             TextButton(onClick = { selectedUris.clear() }) { Text("Cancel") }
@@ -214,7 +217,7 @@ private fun SuptoApp() {
                         folder == null -> EmptyState(Modifier.weight(1f)) { picker.launch(treeUri) }
                         shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = Color.Gray) }
                         grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|")).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|")).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
                             items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
@@ -235,6 +238,15 @@ private fun SuptoApp() {
                 }) { Text("Create") } },
                 dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } }
             )
+            detailsTarget?.let { item ->
+                AlertDialog(onDismissRequest = { detailsTarget = null }, title = { Text("File details") },
+                    text = { Text("Name: ${item.name ?: "Unnamed"}\nType: ${item.type ?: if (item.isDirectory) "Folder" else "Unknown"}\nSize: ${if (item.isDirectory) "Folder" else humanSize(item.length())}\nModified: ${if (item.lastModified() > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.lastModified())) else "Unknown"}") },
+                    confirmButton = { TextButton(onClick = { detailsTarget = null }) { Text("Close") } })
+            }
+            if (bulkDeleteDialog) AlertDialog(onDismissRequest = { bulkDeleteDialog = false }, title = { Text("Delete selected items?") },
+                text = { Text("Selected items will be permanently deleted. This cannot be undone.") },
+                confirmButton = { TextButton(onClick = { val targets = files.filter { it.uri.toString() in selectedUris }; val failed = targets.count { !deleteTree(it) }; selectedUris.clear(); bulkDeleteDialog = false; refresh++; notice = if (failed == 0) "Deleted selected items" else "$failed item(s) could not be deleted" }) { Text("Delete", color = Color(0xFFB3261E)) } },
+                dismissButton = { TextButton(onClick = { bulkDeleteDialog = false }) { Text("Cancel") } })
             deleteTarget?.let { target ->
                 AlertDialog(
                     onDismissRequest = { deleteTarget = null },
@@ -471,7 +483,7 @@ private fun searchTree(root: DocumentFile?, query: String): List<DocumentFile> {
 }
 
 @Composable
-private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, selected: Boolean, toggle: () -> Unit) {
+private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, details: () -> Unit, favorite: () -> Unit, selected: Boolean, toggle: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Card(Modifier.fillMaxWidth().clickable { click() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(14.dp)) {
@@ -486,13 +498,13 @@ private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, 
             Spacer(Modifier.height(12.dp))
             Text(file.name ?: "Unnamed", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Navy)
             Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { TextButton(onClick = rename, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Rename") }; TextButton(onClick = delete, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Delete", color = Color(0xFFB3261E)) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { TextButton(onClick = details, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Info") }; TextButton(onClick = favorite, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("☆") }; TextButton(onClick = rename, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Rename") }; TextButton(onClick = delete, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Delete", color = Color(0xFFB3261E)) } }
         }
     }
 }
 
 @Composable
-private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, selected: Boolean, toggle: () -> Unit) {
+private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, details: () -> Unit, favorite: () -> Unit, selected: Boolean, toggle: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue, modifier = Modifier.size(28.dp))
@@ -501,11 +513,20 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
             Text(file.name ?: "Unnamed", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
         }
+        if (!file.isDirectory) { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open", tint = Color.Gray) }; IconButton(onClick = { launchDocument(context, file, true) }) { Icon(Icons.Default.Share, "Share", tint = Color.Gray) } }
+        IconButton(onClick = details) { Icon(Icons.Default.Info, "Details", tint = Color.Gray) }
+        IconButton(onClick = favorite) { Icon(Icons.Default.StarBorder, "Favorite", tint = Color.Gray) }
         Checkbox(checked = selected, onCheckedChange = { toggle() })
         IconButton(onClick = rename) { Icon(Icons.Default.Edit, "Rename", tint = Color.Gray) }
         IconButton(onClick = delete) { Icon(Icons.Default.DeleteOutline, "Delete", tint = Color.Gray) }
     }
     HorizontalDivider(color = Color(0xFFE9ECF2))
+}
+
+private fun toggleFavorite(file: DocumentFile, favorites: androidx.compose.runtime.snapshots.SnapshotStateList<String>, prefs: android.content.SharedPreferences) {
+    val uri = file.uri.toString()
+    if (uri in favorites) favorites.remove(uri) else favorites.add(uri)
+    prefs.edit().putStringSet("favorites", favorites.toSet()).apply()
 }
 
 private fun launchDocument(context: android.content.Context, file: DocumentFile, share: Boolean) {
