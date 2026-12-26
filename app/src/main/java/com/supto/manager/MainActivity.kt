@@ -795,7 +795,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     LaunchedEffect(files) {
         analysisBusy = true
         val result = withContext(Dispatchers.IO) {
-            Triple(scanStorage(files), findLargestFiles(files, 10), Pair(findPossibleDuplicates(files), findTrashItems(files)))
+            Triple(scanStorage(files), findLargestFiles(files, 10), Pair(findPossibleDuplicates(context, files), findTrashItems(files)))
         }
         stats = result.first
         largest = result.second
@@ -821,7 +821,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         else largest.forEach { file -> ListItem(headlineContent = { Text(file.name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text(humanSize(file.length())) }, leadingContent = { Icon(iconFor(file.name), null, tint = MaterialTheme.colorScheme.primary) }, trailingContent = { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open file") } }) }
         Spacer(Modifier.height(14.dp))
         Text("Possible duplicates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Matched by file name and size; review before deleting.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("Verified with SHA-256 after matching file name and size; review before deleting.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (possibleDuplicates.isEmpty()) Text("No possible duplicates found.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         else possibleDuplicates.take(20).forEach { group ->
             ListItem(headlineContent = { Text(group.first().name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text("${group.size} copies · ${humanSize(group.first().length())} each") }, leadingContent = { Icon(Icons.Default.ContentCopy, null, tint = MaterialTheme.colorScheme.primary) })
@@ -925,7 +925,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     message?.let { AlertDialog(onDismissRequest = { message = null }, title = { Text("Storage tools") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
-private fun findPossibleDuplicates(items: List<DocumentFile>): List<List<DocumentFile>> {
+private fun findPossibleDuplicates(context: android.content.Context, items: List<DocumentFile>): List<List<DocumentFile>> {
     val all = mutableListOf<DocumentFile>()
     val pending = ArrayDeque<DocumentFile>()
     items.forEach { pending.add(it) }
@@ -939,6 +939,23 @@ private fun findPossibleDuplicates(items: List<DocumentFile>): List<List<Documen
         .groupBy { (it.name.orEmpty().lowercase()) to it.length() }
         .values.filter { it.size > 1 }
         .take(100)
+        .mapNotNull { candidates ->
+            val verified = candidates.groupBy { file ->
+                runCatching {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    context.contentResolver.openInputStream(file.uri)?.use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            digest.update(buffer, 0, read)
+                        }
+                    } ?: error("Cannot read file")
+                    digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+                }.getOrNull()
+            }
+            verified.filterKeys { it != null }.values.filter { it.size > 1 }.flatten().takeIf { it.size > 1 }
+        }
 }
 private fun findLargestFiles(items: List<DocumentFile>, limit: Int): List<DocumentFile> {
     val result = mutableListOf<DocumentFile>()
