@@ -491,7 +491,7 @@ private fun unzipInto(context: android.content.Context, archive: DocumentFile, d
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val safe = entry.name.replace('\\\\', '/')
+                val safe = entry.name.replace('\\', '/')
                 require(!safe.startsWith("/") && safe.split('/').none { it == ".." }) { "Unsafe ZIP path" }
                 val parts = safe.split('/').filter { it.isNotBlank() }
                 if (parts.isNotEmpty()) {
