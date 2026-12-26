@@ -549,6 +549,28 @@ private fun unzipInto(context: android.content.Context, archive: DocumentFile, d
     return count
 }
 
+private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile): DocumentFile {
+    val name = source.name ?: error("Unnamed item")
+    require(destination.findFile(name) == null) { "An item named $name already exists" }
+    if (source.isDirectory) {
+        val created = destination.createDirectory(name) ?: error("Cannot create folder $name")
+        source.listFiles().forEach { copyDocument(context, it, created) }
+        return created
+    }
+    val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("Cannot create $name")
+    try {
+        context.contentResolver.openInputStream(source.uri)?.use { input ->
+            context.contentResolver.openOutputStream(target.uri)?.use { output -> input.copyTo(output) } ?: error("Cannot write $name")
+        } ?: error("Cannot read $name")
+        return target
+    } catch (e: Exception) { target.delete(); throw e }
+}
+
+private fun deleteTree(item: DocumentFile): Boolean {
+    if (item.isDirectory) item.listFiles().forEach { if (!deleteTree(it)) return false }
+    return item.delete()
+}
+
 private fun iconFor(name: String?): androidx.compose.ui.graphics.vector.ImageVector = when (name?.substringAfterLast('.', "")?.lowercase()) {
     "jpg", "jpeg", "png", "gif", "webp", "heic" -> Icons.Default.Image
     "mp4", "mkv", "mov", "webm" -> Icons.Default.VideoFile
