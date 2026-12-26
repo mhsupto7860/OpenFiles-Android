@@ -148,7 +148,7 @@ private fun SuptoApp() {
             }
         ) { padding ->
             when (tab) {
-                "Home" -> HomeScreen(Modifier.padding(padding), root != null, requestStorageAccess, { tab = "Browse"; current = root }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root; if (chosen in listOf("Documents", "Archives", "Downloads") && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) requestStorageAccess() })
+                "Home" -> HomeScreen(Modifier.padding(padding), root, root != null, requestStorageAccess, { tab = "Browse"; current = root }, { result -> if (result.isDirectory) { current = result; tab = "Browse" } else launchDocument(context, result, false) }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root; if (chosen in listOf("Documents", "Archives", "Downloads") && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) requestStorageAccess() })
                 "Tools" -> ToolsScreen(Modifier.padding(padding), files, folder, context)
                 else -> Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -349,12 +349,14 @@ private fun openFile(file: DocumentFile, openFolder: (DocumentFile) -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Unit, browse: () -> Unit, category: (String) -> Unit) {
+private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boolean, choose: () -> Unit, browse: () -> Unit, onResult: (DocumentFile) -> Unit, category: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val results = remember(root, query) { if (query.isBlank()) emptyList() else searchTree(root, query) }
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
-            value = "", onValueChange = {}, readOnly = true,
-            modifier = Modifier.fillMaxWidth().clickable { browse() },
+            value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("Search files on this device") },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = { Icon(Icons.Default.Mic, null) },
@@ -366,6 +368,19 @@ private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Uni
                 focusedBorderColor = Color.Transparent
             )
         )
+        if (query.isNotBlank()) {
+            Text("${results.size} matching items", modifier = Modifier.padding(top = 12.dp), color = Color.Gray, style = MaterialTheme.typography.labelMedium)
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
+                items(results, key = { it.uri.toString() }) { item ->
+                    ListItem(
+                        headlineContent = { Text(item.name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) },
+                        leadingContent = { Icon(if (item.isDirectory) Icons.Default.Folder else iconFor(item.name), null, tint = Blue) },
+                        modifier = Modifier.clickable { onResult(item) }
+                    )
+                }
+            }
+        } else {
         Spacer(Modifier.height(20.dp))
         Text("Categories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(12.dp))
@@ -425,7 +440,23 @@ private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Uni
             }
         }
         Spacer(Modifier.height(18.dp))
+        }
     }
+}
+
+private fun searchTree(root: DocumentFile?, query: String): List<DocumentFile> {
+    if (root == null) return emptyList()
+    val found = mutableListOf<DocumentFile>()
+    val pending = ArrayDeque<DocumentFile>()
+    pending.add(root)
+    var visited = 0
+    while (pending.isNotEmpty() && visited < 5000 && found.size < 200) {
+        val item = pending.removeFirst()
+        visited++
+        if (item.name.orEmpty().contains(query, ignoreCase = true)) found.add(item)
+        if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } }
+    }
+    return found
 }
 
 @Composable
