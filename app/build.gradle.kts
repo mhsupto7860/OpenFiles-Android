@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.supto.manager"
     compileSdk = 35
-    defaultConfig { applicationId = "com.supto.manager"; minSdk = 23; targetSdk = 35; versionCode = 14; versionName = "1.6.6" }
+    defaultConfig { applicationId = "com.supto.manager"; minSdk = 23; targetSdk = 35; versionCode = 15; versionName = "1.6.7" }
     buildTypes { release { isMinifyEnabled = false }; debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" } }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -24,6 +24,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("org.apache.commons:commons-compress:1.28.0")
+    implementation("org.tukaani:xz:1.10")
+    implementation("com.github.junrar:junrar:8.1.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }
