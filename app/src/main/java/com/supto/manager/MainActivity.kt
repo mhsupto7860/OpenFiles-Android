@@ -59,6 +59,8 @@ private fun SuptoApp() {
     var refresh by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
+    var renameValue by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -156,10 +158,10 @@ private fun SuptoApp() {
                         folder == null -> EmptyState(Modifier.weight(1f)) { picker.launch(treeUri) }
                         shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = Color.Gray) }
                         grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }) }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }) }
                         }
                     }
                 }
@@ -177,6 +179,15 @@ private fun SuptoApp() {
                 }) { Text("Create") } },
                 dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } }
             )
+            renameTarget?.let { target ->
+                AlertDialog(onDismissRequest = { renameTarget = null }, title = { Text("Rename item") },
+                    text = { OutlinedTextField(renameValue, { renameValue = it }, label = { Text("New name") }, singleLine = true) },
+                    confirmButton = { TextButton(onClick = {
+                        if (renameValue.isNotBlank() && target.renameTo(renameValue.trim())) refresh++ else notice = "Could not rename this item"
+                        renameTarget = null
+                    }) { Text("Rename") } },
+                    dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } })
+            }
             notice?.let { AlertDialog(onDismissRequest = { notice = null }, title = { Text("Supto Manager") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } }) }
         }
     }
@@ -356,7 +367,7 @@ private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Uni
 }
 
 @Composable
-private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit) {
+private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable { click() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(14.dp)) {
             Box(Modifier.size(44.dp).background(Color(0xFFE9EFFF), CircleShape), contentAlignment = Alignment.Center) {
@@ -365,13 +376,13 @@ private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit) 
             Spacer(Modifier.height(12.dp))
             Text(file.name ?: "Unnamed", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Navy)
             Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-            if (!file.isDirectory) TextButton(onClick = delete, contentPadding = PaddingValues(0.dp)) { Text("Delete", color = Color(0xFFB3261E)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { TextButton(onClick = rename, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Rename") }; TextButton(onClick = delete, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Delete", color = Color(0xFFB3261E)) } }
         }
     }
 }
 
 @Composable
-private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit) {
+private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(14.dp))
@@ -379,8 +390,8 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit) {
             Text(file.name ?: "Unnamed", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
         }
-        if (!file.isDirectory) IconButton(onClick = delete) { Icon(Icons.Default.DeleteOutline, "Delete", tint = Color.Gray) }
-        else Icon(Icons.Default.ChevronRight, null, tint = Color.Gray)
+        IconButton(onClick = rename) { Icon(Icons.Default.Edit, "Rename", tint = Color.Gray) }
+        IconButton(onClick = delete) { Icon(Icons.Default.DeleteOutline, "Delete", tint = Color.Gray) }
     }
     HorizontalDivider(color = Color(0xFFE9ECF2))
 }
