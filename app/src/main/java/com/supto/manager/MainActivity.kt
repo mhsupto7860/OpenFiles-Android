@@ -70,6 +70,8 @@ private fun SuptoApp() {
     val selectedUris = remember { mutableStateListOf<String>() }
     var clipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var clipboardCut by remember { mutableStateOf(false) }
+    var pasteBusy by remember { mutableStateOf(false) }
+    val appScope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("Home") }
     var refresh by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf(false) }
@@ -187,19 +189,35 @@ private fun SuptoApp() {
                     if (category == null && clipboard.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("${clipboard.size} item(s) ready", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
-                            Button(enabled = folder != null, onClick = {
+                            Button(enabled = folder != null && !pasteBusy, onClick = {
                                 val destination = folder!!
-                                val result = runCatching {
-                                    clipboard.forEach { source ->
-                                        require(source.uri != destination.uri) { "Cannot paste a folder into itself" }
-                                        require(!(source.isDirectory && isDescendant(destination, source))) { "Cannot move a folder into its own subfolder" }
-                                        val copied = copyDocument(context, source, destination)
-                                        if (clipboardCut && !deleteTree(source)) { deleteTree(copied); error("Move failed; original item was kept") }
+                                val sources = clipboard.toList()
+                                val isCut = clipboardCut
+                                pasteBusy = true
+                                appScope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        val created = mutableListOf<DocumentFile>()
+                                        try {
+                                            sources.forEach { source ->
+                                                require(source.uri != destination.uri) { "Cannot paste a folder into itself" }
+                                                require(!(source.isDirectory && isDescendant(destination, source))) { "Cannot move a folder into its own subfolder" }
+                                                created.add(copyDocument(context, source, destination))
+                                            }
+                                            if (isCut) {
+                                                val failedDeletes = sources.count { !deleteTree(it) }
+                                                if (failedDeletes > 0) "Copied safely, but could not remove $failedDeletes original item(s)"
+                                                else "Move completed"
+                                            } else "Paste completed"
+                                        } catch (e: Exception) {
+                                            created.asReversed().forEach { runCatching { deleteTree(it) } }
+                                            throw e
+                                        }
                                     }
+                                    notice = result.fold({ it }, { "Paste failed; originals were kept: ${it.message}" })
+                                    if (result.isSuccess) { clipboard = emptyList(); clipboardCut = false; refresh++ }
+                                    pasteBusy = false
                                 }
-                                if (result.isSuccess) { notice = if (clipboardCut) "Move completed" else "Paste completed"; clipboard = emptyList(); clipboardCut = false; refresh++ }
-                                else notice = "Paste failed: ${result.exceptionOrNull()?.message}"
-                            }) { Text("Paste here") }
+                            }) { Text(if (pasteBusy) "Working…" else "Paste here") }
                         }
                     }
                     if (category != null) {
@@ -807,8 +825,13 @@ private fun copyDocument(context: android.content.Context, source: DocumentFile,
     require(destination.findFile(name) == null) { "An item named $name already exists" }
     if (source.isDirectory) {
         val created = destination.createDirectory(name) ?: error("Cannot create folder $name")
-        source.listFiles().forEach { copyDocument(context, it, created) }
-        return created
+        try {
+            source.listFiles().forEach { copyDocument(context, it, created) }
+            return created
+        } catch (e: Exception) {
+            deleteTree(created)
+            throw e
+        }
     }
     val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("Cannot create $name")
     try {
