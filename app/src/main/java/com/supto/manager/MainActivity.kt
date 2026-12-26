@@ -144,7 +144,16 @@ private fun SuptoApp() {
             else mediaPermissionLauncher.launch(missing.toTypedArray())
         }
     }
-    val filteredMedia = mediaItems.filter { it.name.contains(search, true) }
+    val filteredMedia = remember(mediaItems, search, sortMode) {
+        val matched = mediaItems.filter { it.name.contains(search, true) }
+        when (sortMode) {
+            "Name" -> matched.sortedBy { it.name.lowercase() }
+            "Largest" -> matched.sortedByDescending { it.size }
+            "Oldest" -> matched.sortedBy { it.name.lowercase() }
+            else -> matched
+        }
+    }
+    LaunchedEffect(current) { selectedUris.clear() }
 
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF9DB5FF), background = Color(0xFF10131A), surface = Color(0xFF1B202B)) else lightColorScheme(primary = Blue, background = Page, surface = Color.White)) {
         Scaffold(
@@ -161,6 +170,7 @@ private fun SuptoApp() {
                                 }
                             }
                         }
+                        IconButton(onClick = { refresh++ }) { Icon(Icons.Default.Refresh, "Refresh files") }
                         IconButton(onClick = { grid = !grid }) { Icon(if (grid) Icons.Default.ViewList else Icons.Default.GridView, "Change layout") }
                         IconButton(onClick = { darkMode = !darkMode; prefs.edit().putBoolean("dark_mode", darkMode).apply() }) { Icon(if (darkMode) Icons.Default.LightMode else Icons.Default.DarkMode, "Toggle dark mode") }
                         IconButton(onClick = { picker.launch(treeUri) }) { Icon(Icons.Default.FolderOpen, "Select folder") }
