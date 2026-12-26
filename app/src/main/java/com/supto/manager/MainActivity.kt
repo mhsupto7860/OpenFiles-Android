@@ -84,6 +84,7 @@ private fun SuptoApp() {
     var previewTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var bulkDeleteDialog by remember { mutableStateOf(false) }
     var bulkDeleteBusy by remember { mutableStateOf(false) }
+    var metadataBusy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -272,15 +273,22 @@ private fun SuptoApp() {
                 onDismissRequest = { dialog = false },
                 title = { Text("Create folder") },
                 text = { OutlinedTextField(folderName, { folderName = it }, label = { Text("Folder name") }, singleLine = true) },
-                confirmButton = { TextButton(onClick = {
-                    if (folderName.isNotBlank() && !folderName.trim().startsWith(".supto_trash_")) {
-                        if (folder?.createDirectory(folderName.trim()) != null) refresh++ else notice = "Could not create folder"
-                    } else if (folderName.isNotBlank()) { notice = "This folder name is reserved" }
-                    if (folderName.isNotBlank()) {
-                        folderName = ""
+                confirmButton = { TextButton(enabled = !metadataBusy, onClick = {
+                    val name = folderName.trim()
+                    if (name.isBlank()) { notice = "Enter a folder name"; dialog = false }
+                    else if (name.startsWith(".supto_trash_")) { notice = "This folder name is reserved"; dialog = false }
+                    else {
+                        val destination = folder
+                        dialog = false
+                        metadataBusy = true
+                        appScope.launch {
+                            val created = withContext(Dispatchers.IO) { runCatching { destination?.createDirectory(name) != null }.getOrDefault(false) }
+                            metadataBusy = false
+                            if (created) { refresh++; notice = "Folder created" } else notice = "Could not create folder; check folder access and name"
+                        }
                     }
-                    dialog = false
-                }) { Text("Create") } },
+                    folderName = ""
+                }) { Text(if (metadataBusy) "Working…" else "Create") } },
                 dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } }
             )
             previewTarget?.let { item ->
@@ -340,10 +348,19 @@ private fun SuptoApp() {
             renameTarget?.let { target ->
                 AlertDialog(onDismissRequest = { renameTarget = null }, title = { Text("Rename item") },
                     text = { OutlinedTextField(renameValue, { renameValue = it }, label = { Text("New name") }, singleLine = true) },
-                    confirmButton = { TextButton(onClick = {
-                        if (renameValue.isNotBlank() && !renameValue.trim().startsWith(".supto_trash_") && target.renameTo(renameValue.trim())) refresh++ else notice = "Use a valid name that does not start with the reserved Trash prefix"
+                    confirmButton = { TextButton(enabled = !metadataBusy, onClick = {
+                        val name = renameValue.trim()
                         renameTarget = null
-                    }) { Text("Rename") } },
+                        if (name.isBlank() || name.startsWith(".supto_trash_")) notice = "Enter a valid name"
+                        else {
+                            metadataBusy = true
+                            appScope.launch {
+                                val renamed = withContext(Dispatchers.IO) { runCatching { target.renameTo(name) }.getOrDefault(false) }
+                                metadataBusy = false
+                                if (renamed) { refresh++; notice = "Renamed successfully" } else notice = "Could not rename; check folder access and duplicate names"
+                            }
+                        }
+                    }) { Text(if (metadataBusy) "Working…" else "Rename") } },
                     dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } })
             }
             notice?.let { AlertDialog(onDismissRequest = { notice = null }, title = { Text("Supto Manager") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } }) }
