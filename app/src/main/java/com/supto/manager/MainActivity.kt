@@ -614,18 +614,30 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     val scope = rememberCoroutineScope()
     var emptyTrashConfirm by remember { mutableStateOf(false) }
     var permanentDeleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
-    val stats = remember(files) { scanStorage(files) }
-    val largest = remember(files) { findLargestFiles(files, 10) }
-    val possibleDuplicates = remember(files) { findPossibleDuplicates(files) }
-    val trashItems = remember(files) { findTrashItems(files) }
+    var stats by remember(files) { mutableStateOf<Triple<Long, Int, Int>?>(null) }
+    var largest by remember(files) { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var possibleDuplicates by remember(files) { mutableStateOf<List<List<DocumentFile>>>(emptyList()) }
+    var trashItems by remember(files) { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var analysisBusy by remember(files) { mutableStateOf(true) }
+    LaunchedEffect(files) {
+        analysisBusy = true
+        val result = withContext(Dispatchers.IO) {
+            Triple(scanStorage(files), findLargestFiles(files, 10), Pair(findPossibleDuplicates(files), findTrashItems(files)))
+        }
+        stats = result.first
+        largest = result.second
+        possibleDuplicates = result.third.first
+        trashItems = result.third.second
+        analysisBusy = false
+    }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Storage tools", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(16.dp))
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(18.dp)) {
                 Text("Selected folder analysis", color = Color.Gray)
-                Text(humanSize(stats.first), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Navy)
-                Text("${stats.second} files · ${stats.third} folders", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text(stats?.let { humanSize(it.first) } ?: if (analysisBusy) "Scanning…" else "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Navy)
+                Text(stats?.let { "${it.second} files · ${it.third} folders" } ?: "Storage scan in progress", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 Text("Accessible subfolders are included.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
             }
         }
