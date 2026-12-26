@@ -553,6 +553,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     var busy by remember { mutableStateOf(false) }
     val stats = remember(files) { scanStorage(files) }
     val largest = remember(files) { findLargestFiles(files, 10) }
+    val possibleDuplicates = remember(files) { findPossibleDuplicates(files) }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Storage tools", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(16.dp))
@@ -568,6 +569,13 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         Text("Largest files", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (largest.isEmpty()) Text("No files found in the selected folder.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         else largest.forEach { file -> ListItem(headlineContent = { Text(file.name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text(humanSize(file.length())) }, leadingContent = { Icon(iconFor(file.name), null, tint = Blue) }, trailingContent = { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open file") } }) }
+        Spacer(Modifier.height(14.dp))
+        Text("Possible duplicates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Matched by file name and size; review before deleting.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (possibleDuplicates.isEmpty()) Text("No possible duplicates found.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        else possibleDuplicates.take(20).forEach { group ->
+            ListItem(headlineContent = { Text(group.first().name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text("${group.size} copies · ${humanSize(group.first().length())} each") }, leadingContent = { Icon(Icons.Default.ContentCopy, null, tint = Blue) })
+        }
         Spacer(Modifier.height(14.dp))
         Text("ZIP tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Button(enabled = folder != null && !busy, onClick = {
@@ -589,6 +597,17 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     message?.let { AlertDialog(onDismissRequest = { message = null }, title = { Text("Storage tools") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
+private fun findPossibleDuplicates(items: List<DocumentFile>): List<List<DocumentFile>> {
+    val all = mutableListOf<DocumentFile>()
+    val pending = ArrayDeque<DocumentFile>()
+    items.forEach { pending.add(it) }
+    var visited = 0
+    while (pending.isNotEmpty() && visited < 10000) {
+        val item = pending.removeLast(); visited++
+        if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } } else all.add(item)
+    }
+    return all.groupBy { (it.name.orEmpty().lowercase()) to it.length() }.values.filter { it.size > 1 }.take(100)
+}
 private fun findLargestFiles(items: List<DocumentFile>, limit: Int): List<DocumentFile> {
     val result = mutableListOf<DocumentFile>()
     val pending = ArrayDeque<DocumentFile>()
