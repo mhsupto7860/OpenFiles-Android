@@ -351,14 +351,13 @@ private fun SuptoApp() {
                 text = { OutlinedTextField(folderName, { folderName = it }, label = { Text("Folder name") }, singleLine = true) },
                 confirmButton = { TextButton(enabled = !metadataBusy, onClick = {
                     val name = folderName.trim()
-                    if (name.isBlank()) { notice = "Enter a folder name"; dialog = false }
-                    else if (name.startsWith(".supto_trash_")) { notice = "This folder name is reserved"; dialog = false }
+                    if (!isSafeItemName(name)) { notice = "Enter a valid folder name (no /, \\, or reserved names)"; dialog = false }
                     else {
                         val destination = folder
                         dialog = false
                         metadataBusy = true
                         appScope.launch {
-                            val created = withContext(Dispatchers.IO) { runCatching { destination?.createDirectory(name) != null }.getOrDefault(false) }
+                            val created = withContext(Dispatchers.IO) { runCatching { destination?.let { it.findFile(name) == null && it.createDirectory(name) != null } == true }.getOrDefault(false) }
                             metadataBusy = false
                             if (created) { refresh++; notice = "Folder created" } else notice = "Could not create folder; check folder access and name"
                         }
@@ -428,7 +427,7 @@ private fun SuptoApp() {
                     confirmButton = { TextButton(enabled = !metadataBusy, onClick = {
                         val name = renameValue.trim()
                         renameTarget = null
-                        if (name.isBlank() || name.startsWith(".supto_trash_")) notice = "Enter a valid name"
+                        if (!isSafeItemName(name)) notice = "Enter a valid name (no /, \\, or reserved names)"
                         else {
                             metadataBusy = true
                             appScope.launch {
@@ -738,6 +737,8 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
     }
     HorizontalDivider(color = Color(0xFFE9ECF2))
 }
+
+private fun isSafeItemName(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." && !name.startsWith(".supto_trash_") && name.none { it == '/' || it == '\\\\' || it.code < 32 || it.code == 127 }
 
 private fun toggleFavorite(file: DocumentFile, favorites: androidx.compose.runtime.snapshots.SnapshotStateList<String>, prefs: android.content.SharedPreferences) {
     val uri = file.uri.toString()
