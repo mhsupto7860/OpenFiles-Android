@@ -112,9 +112,10 @@ private fun SuptoApp() {
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val activeCategory = category
-        val required = activeCategory?.let { mediaPermissions(it).filterNot { permission -> permission == Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED } }.orEmpty()
-        permissionDenied = required.any { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (!permissionDenied) mediaItems = loadMedia(context, activeCategory)
+        val permissions = activeCategory?.let { mediaPermissions(it) }.orEmpty()
+        val hasAnyAccess = permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        permissionDenied = !hasAnyAccess
+        if (hasAnyAccess) mediaItems = loadMedia(context, activeCategory)
     }
     val manageAccessLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -144,9 +145,13 @@ private fun SuptoApp() {
     val shown = files.filter { !it.name.orEmpty().startsWith(".supto_trash_") && it.name.orEmpty().contains(search, ignoreCase = true) }
     LaunchedEffect(category, tab, refresh) {
         if (tab == "Browse" && category != null) {
-            val missing = mediaPermissions(category!!).filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-            if (missing.isEmpty()) { permissionDenied = false; mediaItems = loadMedia(context, category) }
-            else mediaPermissionLauncher.launch(missing.toTypedArray())
+            val permissions = mediaPermissions(category!!)
+            val hasAnyAccess = permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+            if (hasAnyAccess) { permissionDenied = false; mediaItems = loadMedia(context, category) }
+            else {
+                permissionDenied = true
+                mediaPermissionLauncher.launch(permissions.toTypedArray())
+            }
         }
     }
     val filteredMedia = remember(mediaItems, search, sortMode) {
