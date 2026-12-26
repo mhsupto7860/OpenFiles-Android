@@ -70,7 +70,7 @@ private fun SuptoApp() {
     var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
-    var detailsTarget by remember { mutableStateOf<DocumentFile?>(null)
+    var detailsTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var bulkDeleteDialog by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
@@ -220,7 +220,7 @@ private fun SuptoApp() {
                             items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|")).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|" )).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                     }
                 }
