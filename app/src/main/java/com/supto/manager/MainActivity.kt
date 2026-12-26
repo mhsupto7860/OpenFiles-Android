@@ -71,9 +71,6 @@ private fun SuptoApp() {
     var renameValue by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var detailsTarget by remember { mutableStateOf<DocumentFile?>(null) }
-    val prefs = remember { context.getSharedPreferences("supto_manager", android.content.Context.MODE_PRIVATE) }
-    val recentUris = remember { mutableStateListOf<String>().apply { addAll((prefs.getString("recent", "") ?: "").split("|").filter { it.isNotBlank() }.take(20)) } }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
 
@@ -252,11 +249,6 @@ private fun SuptoApp() {
                         renameTarget = null
                     }) { Text("Rename") } },
                     dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } })
-            }
-            detailsTarget?.let { item ->
-                AlertDialog(onDismissRequest = { detailsTarget = null }, title = { Text("File details") },
-                    text = { Text("Name: ${item.name}\nType: ${item.type ?: if (item.isDirectory) "Folder" else "Unknown"}\nSize: ${if (item.isDirectory) "—" else humanSize(item.length())}\nModified: ${if (item.lastModified() > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.lastModified())) else "Unknown"}") },
-                    confirmButton = { TextButton(onClick = { detailsTarget = null }) { Text("Close") } })
             }
             notice?.let { AlertDialog(onDismissRequest = { notice = null }, title = { Text("Supto Manager") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } }) }
         }
@@ -468,7 +460,6 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
             Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
         }
         Checkbox(checked = selected, onCheckedChange = { toggle() })
-        IconButton(onClick = { detailsTarget = file }) { Icon(Icons.Default.Info, "Details", tint = Color.Gray) }
         IconButton(onClick = rename) { Icon(Icons.Default.Edit, "Rename", tint = Color.Gray) }
         IconButton(onClick = delete) { Icon(Icons.Default.DeleteOutline, "Delete", tint = Color.Gray) }
     }
