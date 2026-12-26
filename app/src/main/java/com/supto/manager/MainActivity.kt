@@ -265,11 +265,11 @@ private fun SuptoApp() {
                 AlertDialog(
                     onDismissRequest = { deleteTarget = null },
                     title = { Text("Delete item?") },
-                    text = { Text("Are you sure you want to delete this item? This cannot be undone.") },
+                    text = { Text("This item will be moved to Trash. You can restore it later from Storage tools.") },
                     confirmButton = { TextButton(onClick = {
-                        if (deleteTree(target)) refresh++ else notice = "Could not delete this item completely"
+                        if (moveToTrash(target)) { refresh++; notice = "Moved to Trash" } else notice = "Could not move this item to Trash"
                         deleteTarget = null
-                    }) { Text("Delete", color = Color(0xFFB3261E)) } },
+                    }) { Text("Move to Trash", color = Color(0xFFB3261E)) } },
                     dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
                 )
             }
