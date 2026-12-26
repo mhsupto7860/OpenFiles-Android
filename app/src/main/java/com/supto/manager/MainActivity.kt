@@ -18,6 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -193,9 +195,11 @@ private fun SuptoApp() {
                     OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search files and folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
                     Spacer(Modifier.height(12.dp))
                     if (category == null && selectedUris.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${selectedUris.size} selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${selectedUris.size} selected", fontWeight = FontWeight.SemiBold)
                             TextButton(onClick = { selectedUris.clear(); selectedUris.addAll(shown.map { it.uri.toString() }) }) { Text("Select all") }
+                            TextButton(onClick = { val old = selectedUris.toSet(); selectedUris.clear(); selectedUris.addAll(shown.filter { it.uri.toString() !in old }.map { it.uri.toString() }) }) { Text("Invert") }
+                            TextButton(onClick = { val picked = files.filter { it.uri.toString() in selectedUris && it.isFile }; if (picked.isEmpty()) notice = "Select at least one file to share" else launchDocumentsShare(context, picked) }) { Text("Share") }
                             TextButton(onClick = { selectedUris.forEach { if (!favoriteUris.contains(it)) favoriteUris.add(it) }; prefs.edit().putStringSet("favorites", favoriteUris.toSet()).apply(); selectedUris.clear(); notice = "Added to favorites" }) { Text("Favorite") }
                             TextButton(onClick = { bulkDeleteDialog = true }) { Text("Delete") }
                             TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = false; selectedUris.clear(); notice = "Copied to clipboard" }) { Text("Copy") }
@@ -655,6 +659,21 @@ private fun launchDocument(context: android.content.Context, file: DocumentFile,
     val intent = if (share) Intent(Intent.ACTION_SEND).apply { type = mime; putExtra(Intent.EXTRA_STREAM, uri); clipData = android.content.ClipData.newUri(context.contentResolver, file.name, uri) } else Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime) }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(if (share) Intent.createChooser(intent, "Share file") else intent) }.onFailure { android.widget.Toast.makeText(context, "No compatible app found", android.widget.Toast.LENGTH_SHORT).show() }
+}
+
+private fun launchDocumentsShare(context: android.content.Context, files: List<DocumentFile>) {
+    val uris = files.map { it.uri }
+    if (uris.isEmpty()) return
+    val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "*/*"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        clipData = android.content.ClipData.newUri(context.contentResolver, files.first().name, uris.first()).also { clip ->
+            uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+        }
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching { context.startActivity(Intent.createChooser(intent, "Share files")) }
+        .onFailure { android.widget.Toast.makeText(context, "No compatible app found", android.widget.Toast.LENGTH_SHORT).show() }
 }
 
 @Composable
