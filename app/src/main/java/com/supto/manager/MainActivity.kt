@@ -513,8 +513,10 @@ private fun searchTree(root: DocumentFile?, query: String): List<DocumentFile> {
     while (pending.isNotEmpty() && visited < 5000 && found.size < 200) {
         val item = pending.removeFirst()
         visited++
-        if (item.name.orEmpty().contains(query, ignoreCase = true)) found.add(item)
-        if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } }
+        if (!item.name.orEmpty().startsWith(".supto_trash_")) {
+            if (item.name.orEmpty().contains(query, ignoreCase = true)) found.add(item)
+            if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } }
+        }
     }
     return found
 }
@@ -681,6 +683,7 @@ private fun findPossibleDuplicates(items: List<DocumentFile>): List<List<Documen
     var visited = 0
     while (pending.isNotEmpty() && visited < 10000) {
         val item = pending.removeLast(); visited++
+        if (item.name.orEmpty().startsWith(".supto_trash_")) continue
         if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } } else all.add(item)
     }
     return all.groupBy { (it.name.orEmpty().lowercase()) to it.length() }.values.filter { it.size > 1 }.take(100)
@@ -692,6 +695,7 @@ private fun findLargestFiles(items: List<DocumentFile>, limit: Int): List<Docume
     var visited = 0
     while (pending.isNotEmpty() && visited < 10000) {
         val item = pending.removeLast(); visited++
+        if (item.name.orEmpty().startsWith(".supto_trash_")) continue
         if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } } else result.add(item)
     }
     return result.sortedByDescending { it.length() }.take(limit)
