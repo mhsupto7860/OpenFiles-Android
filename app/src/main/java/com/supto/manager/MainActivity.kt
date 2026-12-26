@@ -256,6 +256,7 @@ private fun SuptoApp() {
                         }
                     }
                     if (category != null) {
+                        Text("${filteredMedia.size} items  ·  Sorted by $sortMode", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         when {
                             permissionDenied -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -542,8 +543,8 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val favoriteFiles = favorites.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull()?.takeIf { it.exists() } }
         val recentFiles = recent.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull()?.takeIf { it.exists() } }
-        if (favoriteFiles.isNotEmpty()) { Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); favoriteFiles.take(8).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onResult(item) }) } }
-        if (recentFiles.isNotEmpty()) { Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); recentFiles.take(5).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onResult(item) }) } }
+        if (favoriteFiles.isNotEmpty()) { Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); favoriteFiles.take(8).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) }, leadingContent = { Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onResult(item) }) } }
+        if (recentFiles.isNotEmpty()) { Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); recentFiles.take(5).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) }, leadingContent = { Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onResult(item) }) } }
         Spacer(Modifier.height(20.dp))
         Text("Categories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(12.dp))
