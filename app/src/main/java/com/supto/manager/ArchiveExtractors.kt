@@ -100,7 +100,7 @@ internal fun unrarInto(
                 while (true) {
                     check(!cancelled.get()) { "Operation cancelled" }
                     val header = rar.nextFileHeader() ?: break
-                    val parts = safeZipEntrySegments(header.getFileNameString())
+                    val parts = safeZipEntrySegments(header.getFileName())
                     val parent = ensureArchiveParent(destination, parts, created)
                     val name = parts.last()
                     if (header.isDirectory) {
