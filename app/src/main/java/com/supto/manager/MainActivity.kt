@@ -26,6 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -559,6 +562,7 @@ private fun EmptyState(modifier: Modifier, choose: () -> Unit) {
 private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: DocumentFile?, context: android.content.Context, onChanged: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var emptyTrashConfirm by remember { mutableStateOf(false) }
     var permanentDeleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
     val stats = remember(files) { scanStorage(files) }
@@ -601,19 +605,26 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         Text("ZIP tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Button(enabled = folder != null && !busy, onClick = {
             busy = true
-            val result = runCatching { zipFolder(context, folder!!) }
-            message = result.fold({ "Created ${it.name}" }, { "ZIP failed: ${it.message}" })
-            busy = false
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { zipFolder(context, folder!!) } }
+                message = result.fold({ "Created ${it.name}" }, { "ZIP failed: ${it.message}" })
+                busy = false
+                onChanged()
+            }
         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderZip, null); Spacer(Modifier.width(8.dp)); Text("Create ZIP of current folder") }
         files.filter { it.isFile && it.name?.endsWith(".zip", true) == true }.forEach { archive ->
             OutlinedButton(enabled = !busy && folder != null, onClick = {
                 busy = true
-                val result = runCatching { unzipInto(context, archive, folder!!) }
-                message = result.fold({ "Extracted $it entries" }, { "Extraction failed: ${it.message}" })
-                busy = false
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { runCatching { unzipInto(context, archive, folder!!) } }
+                    message = result.fold({ "Extracted $it entries" }, { "Extraction failed: ${it.message}" })
+                    busy = false
+                    onChanged()
+                }
             }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Unarchive, null); Spacer(Modifier.width(8.dp)); Text("Extract ${archive.name}") }
         }
-        Text("ZIP create/extract runs on-device. RAR and 7z extraction are not supported yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Working… please keep the app open.", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+        Text("ZIP create/extract runs in the background. RAR and 7z extraction are not supported yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
     if (emptyTrashConfirm) AlertDialog(onDismissRequest = { emptyTrashConfirm = false }, title = { Text("Empty Trash?") },
         text = { Text("All items in Trash will be permanently deleted. This cannot be undone.") },
