@@ -462,7 +462,7 @@ private fun MediaCard(item: MediaEntry, click: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-            Text(humanSize(item.size), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            Text(humanSize(item.size) + "  ·  " + formatModified(item.dateModified), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -477,7 +477,7 @@ private fun MediaRow(item: MediaEntry, click: () -> Unit) {
             else -> Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Medium); Text(humanSize(item.size), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall) }
+        Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(humanSize(item.size) + "  ·  " + formatModified(item.dateModified), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall) }
     }
     HorizontalDivider(color = Color(0xFFE9ECF2))
 }
@@ -1068,6 +1068,8 @@ private fun iconFor(name: String?): androidx.compose.ui.graphics.vector.ImageVec
     "zip", "rar", "7z", "tar", "gz" -> Icons.Default.FolderZip
     else -> Icons.Default.InsertDriveFile
 }
+private fun formatModified(seconds: Long): String = if (seconds <= 0L) "Date unavailable" else java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(seconds * 1000L))
+
 private fun humanSize(n: Long): String = when {
     n < 1024 -> "$n B"
     n < 1024 * 1024 -> "%.1f KB".format(n / 1024.0)
