@@ -738,7 +738,7 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
     HorizontalDivider(color = Color(0xFFE9ECF2))
 }
 
-private fun isSafeItemName(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." && !name.startsWith(".supto_trash_") && name.none { it == '/' || it == '\\\\' || it.code < 32 || it.code == 127 }
+private fun isSafeItemName(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." && !name.startsWith(".supto_trash_") && name.none { it == '/' || it == '\\' || it.code < 32 || it.code == 127 }
 
 private fun toggleFavorite(file: DocumentFile, favorites: androidx.compose.runtime.snapshots.SnapshotStateList<String>, prefs: android.content.SharedPreferences) {
     val uri = file.uri.toString()
