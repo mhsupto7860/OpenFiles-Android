@@ -60,7 +60,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SuptoApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var treeUri by remember { mutableStateOf<Uri?>(null) }
+    val prefs = remember { context.getSharedPreferences("supto_manager", android.content.Context.MODE_PRIVATE) }
+    var treeUri by remember { mutableStateOf(prefs.getString("tree_uri", null)?.let { Uri.parse(it) }) }
     var current by remember { mutableStateOf<DocumentFile?>(null) }
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
@@ -85,7 +86,6 @@ private fun SuptoApp() {
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
-    val prefs = remember { context.getSharedPreferences("supto_manager", android.content.Context.MODE_PRIVATE) }
     var darkMode by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
     val favoriteUris = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) } }
     val recentUris = remember { mutableStateListOf<String>().apply { addAll((prefs.getString("recent", "") ?: "").split("|").filter { it.isNotBlank() }.take(12)) } }
@@ -99,6 +99,7 @@ private fun SuptoApp() {
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, 3) }
             treeUri = uri
+            prefs.edit().putString("tree_uri", uri.toString()).apply()
             current = DocumentFile.fromTreeUri(context, uri)
             tab = "Browse"
             refresh++
@@ -109,7 +110,7 @@ private fun SuptoApp() {
     val requestStorageAccess: () -> Unit = { if (Build.VERSION.SDK_INT >= 30 && !hasAllFilesAccess) { val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName)); runCatching { manageAccessLauncher.launch(intent) }.onFailure { manageAccessLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } } else picker.launch(treeUri) }
     val folder = current ?: root
     val files = remember(folder, refresh, sortMode) {
-        val all = folder?.listFiles()?.toList().orEmpty()
+        val all = runCatching { folder?.listFiles()?.toList().orEmpty() }.getOrDefault(emptyList())
         when (sortMode) {
             "Largest" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenByDescending { it.length() })
             "Newest" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenByDescending { it.lastModified() })
@@ -258,8 +259,10 @@ private fun SuptoApp() {
                 title = { Text("Create folder") },
                 text = { OutlinedTextField(folderName, { folderName = it }, label = { Text("Folder name") }, singleLine = true) },
                 confirmButton = { TextButton(onClick = {
+                    if (folderName.isNotBlank() && !folderName.trim().startsWith(".supto_trash_")) {
+                        if (folder?.createDirectory(folderName.trim()) != null) refresh++ else notice = "Could not create folder"
+                    } else if (folderName.isNotBlank()) { notice = "This folder name is reserved" }
                     if (folderName.isNotBlank()) {
-                        if (folder?.createDirectory(folderName) != null) refresh++ else notice = "Could not create folder"
                         folderName = ""
                     }
                     dialog = false
@@ -752,14 +755,14 @@ private fun zipFolder(context: android.content.Context, folder: DocumentFile, ca
         context.contentResolver.openOutputStream(output.uri)?.use { stream ->
             ZipOutputStream(stream).use { zip ->
                 val pending = ArrayDeque<Pair<DocumentFile, String>>()
-                folder.listFiles().filter { it.uri != output.uri && it.name?.endsWith(".zip", true) != true }.forEach { pending.add(it to (it.name ?: "item")) }
+                folder.listFiles().filter { it.uri != output.uri && !it.name.orEmpty().startsWith(".supto_trash_") && it.name?.endsWith(".zip", true) != true }.forEach { pending.add(it to (it.name ?: "item")) }
                 var n = 0
                 while (pending.isNotEmpty() && n++ < 10000) {
                     check(!cancelled.get()) { "Operation cancelled" }
                     val (file, path) = pending.removeLast()
                     if (file.isDirectory) {
                         zip.putNextEntry(ZipEntry(path.trimEnd('/') + "/")); zip.closeEntry()
-                        file.listFiles().forEach { pending.add(it to "$path/${it.name ?: "item"}") }
+                        file.listFiles().filter { !it.name.orEmpty().startsWith(".supto_trash_") }.forEach { pending.add(it to "$path/${it.name ?: "item"}") }
                     } else {
                         zip.putNextEntry(ZipEntry(path))
                         context.contentResolver.openInputStream(file.uri)?.use { input ->
