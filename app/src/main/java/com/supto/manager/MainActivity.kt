@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -479,6 +480,7 @@ private fun mediaThumbnail(item: MediaEntry): Bitmap? {
     return thumbnail
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MediaCard(item: MediaEntry, selected: Boolean, click: () -> Unit, longClick: () -> Unit) {
     val thumbnail = mediaThumbnail(item)
@@ -496,6 +498,7 @@ private fun MediaCard(item: MediaEntry, selected: Boolean, click: () -> Unit, lo
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MediaRow(item: MediaEntry, selected: Boolean, click: () -> Unit, longClick: () -> Unit) {
     val thumbnail = mediaThumbnail(item)
