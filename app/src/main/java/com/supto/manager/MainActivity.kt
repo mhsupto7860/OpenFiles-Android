@@ -457,7 +457,6 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
     HorizontalDivider(color = Color(0xFFE9ECF2))
 }
 
-@Composable
 private fun launchDocument(context: android.content.Context, file: DocumentFile, share: Boolean) {
     val uri = file.uri
     val mime = file.type ?: context.contentResolver.getType(uri) ?: "*/*"
@@ -466,6 +465,7 @@ private fun launchDocument(context: android.content.Context, file: DocumentFile,
     runCatching { context.startActivity(if (share) Intent.createChooser(intent, "Share file") else intent) }.onFailure { android.widget.Toast.makeText(context, "No compatible app found", android.widget.Toast.LENGTH_SHORT).show() }
 }
 
+@Composable
 private fun EmptyState(modifier: Modifier, choose: () -> Unit) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.FolderOff, null, tint = Color.Gray, modifier = Modifier.size(54.dp))
