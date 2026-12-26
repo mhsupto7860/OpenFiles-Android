@@ -13,15 +13,7 @@ import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
 
 private fun rollbackArchiveItems(items: List<DocumentFile>) {
-    items.asReversed().forEach { item ->
-        runCatching {
-            if (item.isDirectory) item.listFiles().forEach { child ->
-                if (child.isDirectory) deleteTreeLocally(child)
-                else child.delete()
-            }
-            item.delete()
-        }
-    }
+    items.asReversed().forEach { item -> runCatching { deleteTreeLocally(item) } }
 }
 
 private fun deleteTreeLocally(item: DocumentFile): Boolean = runCatching {
@@ -144,10 +136,13 @@ internal fun un7zInto(
         input.use { source ->
             FileOutputStream(tempArchive).use { sink ->
                 val buffer = ByteArray(64 * 1024)
+                var compressedBytes = 0L
                 while (true) {
                     check(!cancelled.get()) { "Operation cancelled" }
                     val read = source.read(buffer)
                     if (read < 0) break
+                    compressedBytes += read
+                    require(compressedBytes <= MAX_UNPACKED_BYTES) { "7z archive exceeds 1 GiB input safety limit" }
                     sink.write(buffer, 0, read)
                 }
                 sink.flush()
@@ -180,7 +175,7 @@ internal fun un7zInto(
         }
         return count
     } catch (error: Exception) {
-        created.asReversed().forEach { runCatching { deleteTree(it) } }
+        rollbackArchiveItems(created)
         throw error
     } finally {
         runCatching { tempArchive.delete() }
