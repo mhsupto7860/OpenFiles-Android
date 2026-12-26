@@ -198,10 +198,10 @@ private fun SuptoApp() {
                         folder == null -> EmptyState(Modifier.weight(1f)) { picker.launch(treeUri) }
                         shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = Color.Gray) }
                         grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                     }
                 }
