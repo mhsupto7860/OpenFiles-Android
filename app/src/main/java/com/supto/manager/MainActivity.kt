@@ -712,32 +712,46 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         }
         Text("ZIP create/extract runs in the background. RAR and 7z extraction are not supported yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
-    if (emptyTrashConfirm) AlertDialog(onDismissRequest = { emptyTrashConfirm = false }, title = { Text("Empty Trash?") },
-        text = { Text("All items in Trash will be permanently deleted. This cannot be undone.") },
-        confirmButton = { TextButton(enabled = !busy, onClick = {
-            emptyTrashConfirm = false
-            busy = true
-            scope.launch {
-                val failed = withContext(Dispatchers.IO) { trashItems.count { !deleteTree(it) } }
-                busy = false
-                onChanged()
-                message = if (failed == 0) "Trash emptied" else "$failed item(s) could not be deleted"
-            }
-        }) { Text("Empty Trash", color = Color(0xFFB3261E)) },
-        dismissButton = { TextButton(onClick = { emptyTrashConfirm = false }) { Text("Cancel") } })
-    permanentDeleteTarget?.let { item -> AlertDialog(onDismissRequest = { permanentDeleteTarget = null }, title = { Text("Delete permanently?") },
-        text = { Text("This item cannot be restored after deletion.") },
-        confirmButton = { TextButton(enabled = !busy, onClick = {
-            permanentDeleteTarget = null
-            busy = true
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { deleteTree(item) }
-                busy = false
-                onChanged()
-                message = if (ok) "Permanently deleted" else "Could not delete item"
-            }
-        }) { Text("Delete", color = Color(0xFFB3261E)) },
-        dismissButton = { TextButton(onClick = { permanentDeleteTarget = null }) { Text("Cancel") } }) }
+    if (emptyTrashConfirm) {
+        AlertDialog(
+            onDismissRequest = { emptyTrashConfirm = false },
+            title = { Text("Empty Trash?") },
+            text = { Text("All items in Trash will be permanently deleted. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    emptyTrashConfirm = false
+                    busy = true
+                    scope.launch {
+                        val failed = withContext(Dispatchers.IO) { trashItems.count { item -> !deleteTree(item) } }
+                        busy = false
+                        onChanged()
+                        message = if (failed == 0) "Trash emptied" else "$failed item(s) could not be deleted"
+                    }
+                }) { Text("Empty Trash", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = { TextButton(onClick = { emptyTrashConfirm = false }) { Text("Cancel") } }
+        )
+    }
+    permanentDeleteTarget?.let { item ->
+        AlertDialog(
+            onDismissRequest = { permanentDeleteTarget = null },
+            title = { Text("Delete permanently?") },
+            text = { Text("This item cannot be restored after deletion.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    permanentDeleteTarget = null
+                    busy = true
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { deleteTree(item) }
+                        busy = false
+                        onChanged()
+                        message = if (ok) "Permanently deleted" else "Could not delete item"
+                    }
+                }) { Text("Delete", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = { TextButton(onClick = { permanentDeleteTarget = null }) { Text("Cancel") } }
+        )
+    }
     message?.let { AlertDialog(onDismissRequest = { message = null }, title = { Text("Storage tools") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
