@@ -21,6 +21,23 @@ jobs:
         run: gradle --no-daemon assembleDebug
       - name: Build release APK
         run: gradle --no-daemon assembleRelease
+      - name: Sign release APK when signing secrets are configured
+        if: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -f "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release-keystore.jks" --ks-pass "pass:$SIGNING_STORE_PASSWORD" --ks-key-alias "$SIGNING_KEY_ALIAS" --key-pass "pass:$SIGNING_KEY_PASSWORD" --out app/build/outputs/apk/release/app-release-signed.apk "$APK"
+          "$BUILD_TOOLS/apksigner" verify app/build/outputs/apk/release/app-release-signed.apk
+      - name: Explain unsigned release artifact when signing is not configured
+        if: ${{ !secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: echo "Signing secret is not configured; release APK remains unsigned."
       - uses: actions/upload-artifact@v4
         with:
           name: Supto-Manager-APKs
