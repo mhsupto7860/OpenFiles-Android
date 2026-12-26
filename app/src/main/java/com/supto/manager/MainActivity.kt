@@ -649,6 +649,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     var possibleDuplicates by remember(files) { mutableStateOf<List<List<DocumentFile>>>(emptyList()) }
     var trashItems by remember(files) { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var analysisBusy by remember(files) { mutableStateOf(true) }
+    var restoreBusy by remember { mutableStateOf(false) }
     LaunchedEffect(files) {
         analysisBusy = true
         val result = withContext(Dispatchers.IO) {
@@ -690,7 +691,18 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         else trashItems.take(50).forEach { item ->
             ListItem(headlineContent = { Text(trashOriginalName(item.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) },
-                trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { message = if (restoreFromTrash(item)) { onChanged(); "Restored successfully" } else "Could not restore; original name may already exist" }) { Text("Restore") }; TextButton(onClick = { permanentDeleteTarget = item }) { Text("Delete", color = Color(0xFFB3261E)) } } })
+                trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(enabled = !restoreBusy && !busy, onClick = {
+                        restoreBusy = true
+                        scope.launch {
+                            val restored = withContext(Dispatchers.IO) { restoreFromTrash(item) }
+                            restoreBusy = false
+                            if (restored) onChanged()
+                            message = if (restored) "Restored successfully" else "Could not restore; original name may already exist or folder access was lost"
+                        }
+                    }) { Text(if (restoreBusy) "Working…" else "Restore") }
+                    TextButton(enabled = !busy && !restoreBusy, onClick = { permanentDeleteTarget = item }) { Text("Delete", color = Color(0xFFB3261E)) }
+                } })
         }
         Spacer(Modifier.height(14.dp))
         Text("ZIP tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
