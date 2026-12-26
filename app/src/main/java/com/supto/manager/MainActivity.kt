@@ -34,6 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 private val Navy = Color(0xFF17233B)
 private val Blue = Color(0xFF3867E8)
@@ -126,7 +129,7 @@ private fun SuptoApp() {
         ) { padding ->
             when (tab) {
                 "Home" -> HomeScreen(Modifier.padding(padding), root != null, requestStorageAccess, { tab = "Browse"; current = root }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root; if (chosen in listOf("Documents", "Archives", "Downloads") && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) requestStorageAccess() })
-                "Tools" -> ToolsScreen(Modifier.padding(padding), files)
+                "Tools" -> ToolsScreen(Modifier.padding(padding), files, folder, context)
                 else -> Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (current != null && current != root) IconButton(onClick = { current = current?.parentFile; search = "" }) { Icon(Icons.Default.ArrowBack, "Back") }
@@ -407,22 +410,106 @@ private fun EmptyState(modifier: Modifier, choose: () -> Unit) {
 }
 
 @Composable
-private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>) {
-    val bytes = files.filter { it.isFile }.sumOf { it.length() }
+private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: DocumentFile?, context: android.content.Context) {
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val stats = remember(files) { scanStorage(files) }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Storage tools", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(16.dp))
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(18.dp)) {
-                Text("Files in current folder", color = Color.Gray)
-                Text(humanSize(bytes), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Navy)
-                Text("Folders are not recursively counted.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text("Selected folder analysis", color = Color.Gray)
+                Text(humanSize(stats.first), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Navy)
+                Text("${stats.second} files · ${stats.third} folders", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text("Accessible subfolders are included.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
             }
         }
-        listOf("Browse folders" to "Explore files in the folder you selected.", "Search" to "Find items by filename.", "Privacy" to "No account, advertising or analytics.").forEach {
-            ListItem(headlineContent = { Text(it.first, fontWeight = FontWeight.SemiBold) }, supportingContent = { Text(it.second) }, leadingContent = { Icon(Icons.Default.TipsAndUpdates, null, tint = Blue) })
+        Spacer(Modifier.height(14.dp))
+        Text("ZIP tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Button(enabled = folder != null && !busy, onClick = {
+            busy = true
+            val result = runCatching { zipFolder(context, folder!!) }
+            message = result.fold({ "Created ${it.name}" }, { "ZIP failed: ${it.message}" })
+            busy = false
+        }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderZip, null); Spacer(Modifier.width(8.dp)); Text("Create ZIP of current folder") }
+        files.filter { it.isFile && it.name?.endsWith(".zip", true) == true }.forEach { archive ->
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true
+                val result = runCatching { unzipInto(context, archive, folder!!) }
+                message = result.fold({ "Extracted $it entries" }, { "Extraction failed: ${it.message}" })
+                busy = false
+            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Unarchive, null); Spacer(Modifier.width(8.dp)); Text("Extract ${archive.name}") }
         }
+        Text("ZIP create/extract runs on-device. RAR and 7z extraction are not supported yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
+    message?.let { AlertDialog(onDismissRequest = { message = null }, title = { Text("Storage tools") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
+}
+
+private fun scanStorage(items: List<DocumentFile>): Triple<Long, Int, Int> {
+    var bytes = 0L; var count = 0; var dirs = 0
+    val pending = ArrayDeque<DocumentFile>(); items.forEach { pending.add(it) }
+    var visited = 0
+    while (pending.isNotEmpty() && visited < 10000) {
+        val item = pending.removeLast(); visited++
+        if (item.isDirectory) { dirs++; runCatching { item.listFiles().forEach { pending.add(it) } } }
+        else { count++; bytes += item.length().coerceAtLeast(0L) }
+    }
+    return Triple(bytes, count, dirs)
+}
+
+private fun zipFolder(context: android.content.Context, folder: DocumentFile): DocumentFile {
+    val filename = (folder.name ?: "Folder").replace(Regex("[^A-Za-z0-9._-]"), "_") + ".zip"
+    val output = folder.createFile("application/zip", filename) ?: error("Cannot create ZIP here")
+    try {
+        context.contentResolver.openOutputStream(output.uri)?.use { stream ->
+            ZipOutputStream(stream).use { zip ->
+                val pending = ArrayDeque<Pair<DocumentFile, String>>()
+                folder.listFiles().filter { it.uri != output.uri && it.name?.endsWith(".zip", true) != true }.forEach { pending.add(it to (it.name ?: "item")) }
+                var n = 0
+                while (pending.isNotEmpty() && n++ < 10000) {
+                    val (file, path) = pending.removeLast()
+                    if (file.isDirectory) {
+                        zip.putNextEntry(ZipEntry(path.trimEnd('/') + "/")); zip.closeEntry()
+                        file.listFiles().forEach { pending.add(it to "$path/${it.name ?: "item"}") }
+                    } else {
+                        zip.putNextEntry(ZipEntry(path))
+                        context.contentResolver.openInputStream(file.uri)?.use { it.copyTo(zip) } ?: error("Cannot read ${file.name}")
+                        zip.closeEntry()
+                    }
+                }
+                check(pending.isEmpty()) { "Too many files to archive" }
+            }
+        } ?: error("Cannot open ZIP output")
+        return output
+    } catch (e: Exception) { output.delete(); throw e }
+}
+
+private fun unzipInto(context: android.content.Context, archive: DocumentFile, destination: DocumentFile): Int {
+    var count = 0
+    context.contentResolver.openInputStream(archive.uri)?.use { input ->
+        ZipInputStream(input).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val safe = entry.name.replace('\\\\', '/')
+                require(!safe.startsWith("/") && safe.split('/').none { it == ".." }) { "Unsafe ZIP path" }
+                val parts = safe.split('/').filter { it.isNotBlank() }
+                if (parts.isNotEmpty()) {
+                    var parent = destination
+                    parts.dropLast(1).forEach { part -> parent = parent.findFile(part) ?: parent.createDirectory(part) ?: error("Cannot create folder") }
+                    if (entry.isDirectory) parent.findFile(parts.last()) ?: parent.createDirectory(parts.last())
+                    else {
+                        val target = parent.createFile("application/octet-stream", parts.last()) ?: error("Cannot create file")
+                        context.contentResolver.openOutputStream(target.uri)?.use { zip.copyTo(it) } ?: error("Cannot write file")
+                    }
+                    count++
+                    require(count <= 10000) { "ZIP has too many entries" }
+                }
+                zip.closeEntry()
+            }
+        }
+    } ?: error("Cannot read archive")
+    return count
 }
 
 private fun iconFor(name: String?): androidx.compose.ui.graphics.vector.ImageVector = when (name?.substringAfterLast('.', "")?.lowercase()) {
