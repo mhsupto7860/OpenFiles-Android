@@ -149,7 +149,9 @@ private fun SuptoApp() {
         when (sortMode) {
             "Name" -> matched.sortedBy { it.name.lowercase() }
             "Largest" -> matched.sortedByDescending { it.size }
-            "Oldest" -> matched.sortedBy { it.name.lowercase() }
+            "Oldest" -> matched.sortedBy { it.dateModified }
+            "Newest" -> matched.sortedByDescending { it.dateModified }
+            "Type" -> matched.sortedWith(compareBy<MediaEntry> { it.mime.substringBefore("/") }.thenBy { it.name.lowercase() })
             else -> matched
         }
     }
@@ -383,7 +385,7 @@ private fun SuptoApp() {
     }
 }
 
-private data class MediaEntry(val uri: Uri, val name: String, val mime: String, val size: Long)
+private data class MediaEntry(val uri: Uri, val name: String, val mime: String, val size: Long, val dateModified: Long)
 
 private fun mediaPermissions(category: String): List<String> {
     if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()) return emptyList()
@@ -404,7 +406,7 @@ private fun loadMedia(context: android.content.Context, category: String?): List
         "Audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         else -> MediaStore.Files.getContentUri("external")
     }
-    val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
+    val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED)
     val result = mutableListOf<MediaEntry>()
     runCatching {
         val selection = if (category == "Downloads" && Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?" else null
@@ -414,6 +416,7 @@ private fun loadMedia(context: android.content.Context, category: String?): List
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
             while (cursor.moveToNext()) {
                 val name = cursor.getString(nameCol) ?: "Unnamed"
                 val ext = name.substringAfterLast('.', "").lowercase()
@@ -422,7 +425,7 @@ private fun loadMedia(context: android.content.Context, category: String?): List
                     "Archives" -> ext in setOf("zip","rar","7z","tar","gz")
                     else -> true
                 }
-                if (ok) result.add(MediaEntry(Uri.withAppendedPath(collection, cursor.getLong(idCol).toString()), name, cursor.getString(mimeCol) ?: "*/*", cursor.getLong(sizeCol)))
+                if (ok) result.add(MediaEntry(Uri.withAppendedPath(collection, cursor.getLong(idCol).toString()), name, cursor.getString(mimeCol) ?: "*/*", cursor.getLong(sizeCol), cursor.getLong(modifiedCol)))
             }
         }
     }
