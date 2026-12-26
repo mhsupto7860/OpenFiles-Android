@@ -1,6 +1,7 @@
 package com.supto.manager
 
 import android.content.Context
+import android.os.Build
 import android.webkit.MimeTypeMap
 import androidx.documentfile.provider.DocumentFile
 import com.github.junrar.Archive
@@ -8,6 +9,7 @@ import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val MAX_ARCHIVE_ENTRIES = 10_000
@@ -133,27 +135,30 @@ internal fun un7zInto(
             }
         }
 
-        SevenZFile.builder()
-            .setFile(tempArchive)
-            .setMaxMemoryLimitKb(256 * 1024)
-            .get()
-            .use { sevenZ ->
-                while (true) {
-                    check(!cancelled.get()) { "Operation cancelled" }
-                    val entry = sevenZ.getNextEntry() ?: break
-                    val parts = safeZipEntrySegments(entry.name)
-                    val parent = ensureArchiveParent(destination, parts, created)
-                    val name = parts.last()
-                    if (entry.isDirectory) {
-                        ensureArchiveDirectory(parent, name, created)
-                    } else {
-                        val entryStream = sevenZ.getInputStream(entry) ?: error("Cannot read 7z entry $name")
-                        totalBytes = copyArchiveEntry(context, parent, name, entryStream, created, totalBytes, cancelled)
+        check(Build.VERSION.SDK_INT >= 24) { "7z extraction requires Android 7.0 or later" }
+        RandomAccessFile(tempArchive, "r").use { randomAccess ->
+            SevenZFile.builder()
+                .setSeekableByteChannel(randomAccess.channel)
+                .setMaxMemoryLimitKb(256 * 1024)
+                .get()
+                .use { sevenZ ->
+                    while (true) {
+                        check(!cancelled.get()) { "Operation cancelled" }
+                        val entry = sevenZ.getNextEntry() ?: break
+                        val parts = safeZipEntrySegments(entry.name)
+                        val parent = ensureArchiveParent(destination, parts, created)
+                        val name = parts.last()
+                        if (entry.isDirectory) {
+                            ensureArchiveDirectory(parent, name, created)
+                        } else {
+                            val entryStream = sevenZ.getInputStream(entry) ?: error("Cannot read 7z entry $name")
+                            totalBytes = copyArchiveEntry(context, parent, name, entryStream, created, totalBytes, cancelled)
+                        }
+                        count++
+                        require(count <= MAX_ARCHIVE_ENTRIES) { "Archive has too many entries" }
                     }
-                    count++
-                    require(count <= MAX_ARCHIVE_ENTRIES) { "Archive has too many entries" }
                 }
-            }
+        }
         return count
     } catch (error: Exception) {
         created.asReversed().forEach { runCatching { deleteTree(it) } }
