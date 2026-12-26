@@ -159,6 +159,10 @@ private fun SuptoApp() {
     }
     LaunchedEffect(current) { selectedUris.clear() }
     LaunchedEffect(category) { selectedMediaUris.clear() }
+    LaunchedEffect(search, mediaItems) {
+        val visibleUris = mediaItems.filter { it.name.contains(search, true) }.map { it.uri.toString() }.toSet()
+        selectedMediaUris.retainAll(visibleUris)
+    }
 
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF9DB5FF), background = Color(0xFF10131A), surface = Color(0xFF1B202B)) else lightColorScheme(primary = Blue, background = Page, surface = Color.White)) {
         Scaffold(
@@ -264,6 +268,7 @@ private fun SuptoApp() {
                                 Text("${selectedMediaUris.size} selected", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
                                 TextButton(onClick = { selectedMediaUris.clear() }) { Text("Clear") }
                                 TextButton(onClick = { selectedMediaUris.clear(); selectedMediaUris.addAll(filteredMedia.map { it.uri.toString() }) }) { Text("Select all") }
+                                TextButton(onClick = { filteredMedia.forEach { val key = it.uri.toString(); if (key in selectedMediaUris) selectedMediaUris.remove(key) else selectedMediaUris.add(key) } }) { Text("Invert") }
                                 TextButton(onClick = {
                                     val chosen = filteredMedia.filter { it.uri.toString() in selectedMediaUris }
                                     val uris = chosen.map { it.uri }
