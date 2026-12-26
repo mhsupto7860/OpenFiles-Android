@@ -127,6 +127,7 @@ private fun SuptoApp() {
     val files = remember(folder, refresh, sortMode) {
         val all = runCatching { folder?.listFiles()?.toList().orEmpty() }.getOrDefault(emptyList())
         when (sortMode) {
+            "Type" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.substringAfterLast('.', "").orEmpty().lowercase() }.thenBy { it.name?.lowercase().orEmpty() })
             "Largest" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenByDescending { it.length() })
             "Newest" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenByDescending { it.lastModified() })
             "Oldest" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.lastModified() })
@@ -148,12 +149,12 @@ private fun SuptoApp() {
             containerColor = if (darkMode) Color(0xFF10131A) else Page,
             topBar = {
                 TopAppBar(
-                    title = { Column { Text("Supto Manager", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold); Text("Your files, your control.", color = Color.Gray, style = MaterialTheme.typography.labelSmall) } },
+                    title = { Column { Text("Supto Manager", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold); Text("Your files, your control.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall) } },
                     actions = {
                         Box {
                             IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.Sort, "Sort files") }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                listOf("Name", "Largest", "Newest", "Oldest").forEach { mode ->
+                                listOf("Name", "Type", "Largest", "Newest", "Oldest").forEach { mode ->
                                     DropdownMenuItem(text = { Text(mode) }, onClick = { sortMode = mode; sortMenu = false })
                                 }
                             }
@@ -187,7 +188,7 @@ private fun SuptoApp() {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (current != null && current != root) IconButton(onClick = { current = current?.parentFile; search = "" }) { Icon(Icons.Default.ArrowBack, "Back") }
                         Text(category ?: folder?.name ?: "Browse files", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${if (category != null) filteredMedia.size else shown.size} items", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                        Text("${if (category != null) filteredMedia.size else shown.size} items", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     }
                     OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search files and folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
                     Spacer(Modifier.height(12.dp))
@@ -204,7 +205,7 @@ private fun SuptoApp() {
                     }
                     if (category == null && clipboard.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${clipboard.size} item(s) ready", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                            Text("${clipboard.size} item(s) ready", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             Button(enabled = folder != null && !pasteBusy, onClick = {
                                 val destination = folder!!
                                 val sources = clipboard.toList()
@@ -243,12 +244,12 @@ private fun SuptoApp() {
                             permissionDenied -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("Permission needed", fontWeight = FontWeight.SemiBold)
-                                    Text("Allow access to show your files.", color = Color.Gray)
+                                    Text("Allow access to show your files.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Button(onClick = { mediaPermissionLauncher.launch(mediaPermissions(category!!).toTypedArray()) }) { Text("Grant permission") }
                                 }
                             }
                             filteredMedia.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text(if (search.isBlank()) "No ${category!!.lowercase()} found" else "No matching files", color = Color.Gray)
+                                Text(if (search.isBlank()) "No ${category!!.lowercase()} found" else "No matching files", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 items(filteredMedia, key = { it.uri.toString() }) { item -> MediaCard(item) { openMedia(context, item) } }
@@ -259,7 +260,7 @@ private fun SuptoApp() {
                         }
                     } else when {
                         folder == null -> EmptyState(Modifier.weight(1f)) { picker.launch(treeUri) }
-                        shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = Color.Gray) }
+                        shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { if (f.name?.substringAfterLast('.', "")?.lowercase() in setOf("jpg","jpeg","png","gif","webp","bmp","heic")) previewTarget = f else launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|")).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
@@ -440,11 +441,11 @@ private fun MediaCard(item: MediaEntry, click: () -> Unit) {
             when {
                 item.mime.startsWith("image/") -> AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.fillMaxWidth().height(120.dp))
                 item.mime.startsWith("video/") && thumbnail != null -> AsyncImage(model = thumbnail, contentDescription = "Video thumbnail: ${item.name}", modifier = Modifier.fillMaxWidth().height(120.dp))
-                else -> Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(42.dp))
+                else -> Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
             }
             Spacer(Modifier.height(10.dp))
             Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-            Text(humanSize(item.size), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            Text(humanSize(item.size), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -456,10 +457,10 @@ private fun MediaRow(item: MediaEntry, click: () -> Unit) {
         when {
             item.mime.startsWith("image/") -> AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.size(56.dp))
             item.mime.startsWith("video/") && thumbnail != null -> AsyncImage(model = thumbnail, contentDescription = "Video thumbnail: ${item.name}", modifier = Modifier.size(56.dp))
-            else -> Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(28.dp))
+            else -> Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Medium); Text(humanSize(item.size), color = Color.Gray, style = MaterialTheme.typography.labelSmall) }
+        Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Medium); Text(humanSize(item.size), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall) }
     }
     HorizontalDivider(color = Color(0xFFE9ECF2))
 }
@@ -497,20 +498,20 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
             trailingIcon = { Icon(Icons.Default.Mic, null) },
             shape = RoundedCornerShape(28.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = Color.White,
-                focusedContainerColor = Color.White,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedBorderColor = Color.Transparent,
                 focusedBorderColor = Color.Transparent
             )
         )
         if (query.isNotBlank()) {
-            Text("${results.size} matching items", modifier = Modifier.padding(top = 12.dp), color = Color.Gray, style = MaterialTheme.typography.labelMedium)
+            Text("${results.size} matching items", modifier = Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(results, key = { it.uri.toString() }) { item ->
                     ListItem(
                         headlineContent = { Text(item.name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) },
-                        leadingContent = { Icon(if (item.isDirectory) Icons.Default.Folder else iconFor(item.name), null, tint = Blue) },
+                        leadingContent = { Icon(if (item.isDirectory) Icons.Default.Folder else iconFor(item.name), null, tint = MaterialTheme.colorScheme.primary) },
                         modifier = Modifier.clickable { onResult(item) }
                     )
                 }
@@ -519,10 +520,10 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val favoriteFiles = favorites.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull() }
         val recentFiles = recent.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull() }
-        if (favoriteFiles.isNotEmpty()) { Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); favoriteFiles.take(8).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.Star, null, tint = Blue) }, modifier = Modifier.clickable { onResult(item) }) } }
-        if (recentFiles.isNotEmpty()) { Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); recentFiles.take(5).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.History, null, tint = Blue) }, modifier = Modifier.clickable { onResult(item) }) } }
+        if (favoriteFiles.isNotEmpty()) { Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); favoriteFiles.take(8).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onResult(item) }) } }
+        if (recentFiles.isNotEmpty()) { Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); recentFiles.take(5).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onResult(item) }) } }
         Spacer(Modifier.height(20.dp))
-        Text("Categories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
+        Text("Categories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(12.dp))
         val categories = listOf(
             Triple("Images", Icons.Default.Image, Color(0xFFE8F0FE)),
@@ -535,13 +536,13 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
         categories.chunked(3).forEach { group ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 group.forEach { (label, icon, tint) ->
-                    Card(onClick = { category(label) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Card(onClick = { category(label) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(48.dp).background(tint, CircleShape), contentAlignment = Alignment.Center) {
                                 Icon(icon, null, tint = Navy, modifier = Modifier.size(24.dp))
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text(label, color = Navy, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                            Text(label, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -549,17 +550,17 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
             Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(8.dp))
-        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Smartphone, null, tint = Blue)
+                    Icon(Icons.Default.Smartphone, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(10.dp))
-                    Text("Internal storage", color = Navy, fontWeight = FontWeight.SemiBold)
+                    Text("Internal storage", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Icon(Icons.Default.ChevronRight, null, tint = Color.Gray)
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(if (connected) "Storage access is ready" else "Connect storage to browse folders and manage files", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text(if (connected) "Storage access is ready" else "Connect storage to browse folders and manage files", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = if (connected) browse else choose, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Default.FolderOpen, null)
@@ -571,11 +572,11 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
         Spacer(Modifier.height(12.dp))
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2FF))) {
             Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Shield, null, tint = Blue)
+                Icon(Icons.Default.Shield, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Your files stay on your device", fontWeight = FontWeight.SemiBold, color = Navy)
-                    Text("No account or ads. You control file access.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    Text("Your files stay on your device", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("No account or ads. You control file access.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -604,19 +605,19 @@ private fun searchTree(root: DocumentFile?, query: String): List<DocumentFile> {
 @Composable
 private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, details: () -> Unit, favorite: () -> Unit, selected: Boolean, toggle: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    Card(Modifier.fillMaxWidth().clickable { click() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(Modifier.fillMaxWidth().clickable { click() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).background(Color(0xFFE9EFFF), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue)
+                    Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.weight(1f))
                 if (!file.isDirectory) { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open") }; IconButton(onClick = { launchDocument(context, file, true) }) { Icon(Icons.Default.Share, "Share") } }
         Checkbox(checked = selected, onCheckedChange = { toggle() })
             }
             Spacer(Modifier.height(12.dp))
-            Text(file.name ?: "Unnamed", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Navy)
-            Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            Text(file.name ?: "Unnamed", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+            Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { TextButton(onClick = details, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Info") }; TextButton(onClick = favorite, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("☆") }; TextButton(onClick = rename, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Rename") }; TextButton(onClick = delete, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Delete", color = Color(0xFFB3261E)) } }
         }
     }
@@ -626,11 +627,11 @@ private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, 
 private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, details: () -> Unit, favorite: () -> Unit, selected: Boolean, toggle: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue, modifier = Modifier.size(28.dp))
+        Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(file.name ?: "Unnamed", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
         if (!file.isDirectory) { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open", tint = Color.Gray) }; IconButton(onClick = { launchDocument(context, file, true) }) { Icon(Icons.Default.Share, "Share", tint = Color.Gray) } }
         IconButton(onClick = details) { Icon(Icons.Default.Info, "Details", tint = Color.Gray) }
@@ -661,7 +662,7 @@ private fun EmptyState(modifier: Modifier, choose: () -> Unit) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.FolderOff, null, tint = Color.Gray, modifier = Modifier.size(54.dp))
         Spacer(Modifier.height(12.dp)); Text("No folder selected", fontWeight = FontWeight.SemiBold)
-        Text("Grant access to a folder to browse files.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        Text("Grant access to a folder to browse files.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(12.dp)); Button(onClick = choose) { Text("Choose folder") }
     }
 }
@@ -705,20 +706,20 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         }
         Spacer(Modifier.height(14.dp))
         Text("Largest files", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (largest.isEmpty()) Text("No files found in the selected folder.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
-        else largest.forEach { file -> ListItem(headlineContent = { Text(file.name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text(humanSize(file.length())) }, leadingContent = { Icon(iconFor(file.name), null, tint = Blue) }, trailingContent = { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open file") } }) }
+        if (largest.isEmpty()) Text("No files found in the selected folder.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        else largest.forEach { file -> ListItem(headlineContent = { Text(file.name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text(humanSize(file.length())) }, leadingContent = { Icon(iconFor(file.name), null, tint = MaterialTheme.colorScheme.primary) }, trailingContent = { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open file") } }) }
         Spacer(Modifier.height(14.dp))
         Text("Possible duplicates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Matched by file name and size; review before deleting.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        if (possibleDuplicates.isEmpty()) Text("No possible duplicates found.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (possibleDuplicates.isEmpty()) Text("No possible duplicates found.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         else possibleDuplicates.take(20).forEach { group ->
-            ListItem(headlineContent = { Text(group.first().name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text("${group.size} copies · ${humanSize(group.first().length())} each") }, leadingContent = { Icon(Icons.Default.ContentCopy, null, tint = Blue) })
+            ListItem(headlineContent = { Text(group.first().name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text("${group.size} copies · ${humanSize(group.first().length())} each") }, leadingContent = { Icon(Icons.Default.ContentCopy, null, tint = MaterialTheme.colorScheme.primary) })
         }
         Spacer(Modifier.height(14.dp))
         Text("Trash", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Items moved here can be restored to their original folder.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        Text("Items moved here can be restored to their original folder.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (trashItems.isNotEmpty()) OutlinedButton(onClick = { emptyTrashConfirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Empty Trash permanently") }
-        if (trashItems.isEmpty()) Text("Trash is empty.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (trashItems.isEmpty()) Text("Trash is empty.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         else trashItems.take(50).forEach { item ->
             ListItem(headlineContent = { Text(trashOriginalName(item.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) },
@@ -764,11 +765,11 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Working… please keep the app open.", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text("Working… please keep the app open.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { cancelFlag?.set(true) }) { Text("Cancel") }
             }
         }
-        Text("ZIP create/extract runs in the background. RAR and 7z extraction are not supported yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        Text("ZIP create/extract runs in the background. RAR and 7z extraction are not supported yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     if (emptyTrashConfirm) {
         AlertDialog(
@@ -956,7 +957,7 @@ private fun copyDocument(context: android.content.Context, source: DocumentFile,
     val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("Cannot create $name")
     try {
         context.contentResolver.openInputStream(source.uri)?.use { input ->
-            context.contentResolver.openOutputStream(target.uri)?.use { output -> input.copyTo(output) } ?: error("Cannot write $name")
+            context.contentResolver.openOutputStream(target.uri)?.use { output -> input.copyTo(output, 64 * 1024) } ?: error("Cannot write $name")
         } ?: error("Cannot read $name")
         return target
     } catch (e: Exception) { target.delete(); throw e }
