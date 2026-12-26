@@ -407,11 +407,15 @@ private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Uni
 }
 
 @Composable
-private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit) {
+private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, selected: Boolean, toggle: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable { click() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(14.dp)) {
-            Box(Modifier.size(44.dp).background(Color(0xFFE9EFFF), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).background(Color(0xFFE9EFFF), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue)
+                }
+                Spacer(Modifier.weight(1f))
+                Checkbox(checked = selected, onCheckedChange = { toggle() })
             }
             Spacer(Modifier.height(12.dp))
             Text(file.name ?: "Unnamed", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Navy)
@@ -422,7 +426,7 @@ private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, 
 }
 
 @Composable
-private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit) {
+private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, selected: Boolean, toggle: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(14.dp))
@@ -430,6 +434,7 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
             Text(file.name ?: "Unnamed", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
         }
+        Checkbox(checked = selected, onCheckedChange = { toggle() })
         IconButton(onClick = rename) { Icon(Icons.Default.Edit, "Rename", tint = Color.Gray) }
         IconButton(onClick = delete) { Icon(Icons.Default.DeleteOutline, "Delete", tint = Color.Gray) }
     }
