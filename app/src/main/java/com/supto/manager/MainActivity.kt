@@ -58,6 +58,8 @@ private fun SuptoApp() {
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
     var grid by remember { mutableStateOf(true) }
+    var sortMode by remember { mutableStateOf("Name") }
+    var sortMenu by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("Home") }
     var refresh by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf(false) }
@@ -86,8 +88,14 @@ private fun SuptoApp() {
     val root = remember(treeUri, refresh, hasAllFilesAccess) { treeUri?.let { DocumentFile.fromTreeUri(context, it) } ?: if (hasAllFilesAccess) DocumentFile.fromFile(Environment.getExternalStorageDirectory()) else null }
     val requestStorageAccess: () -> Unit = { if (Build.VERSION.SDK_INT >= 30 && !hasAllFilesAccess) { val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName)); runCatching { manageAccessLauncher.launch(intent) }.onFailure { manageAccessLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } } else picker.launch(treeUri) }
     val folder = current ?: root
-    val files = remember(folder, refresh) {
-        folder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase().orEmpty() }) ?: emptyList()
+    val files = remember(folder, refresh, sortMode) {
+        val all = folder?.listFiles()?.toList().orEmpty()
+        when (sortMode) {
+            "Largest" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenByDescending { it.length() })
+            "Newest" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenByDescending { it.lastModified() })
+            "Oldest" -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.lastModified() })
+            else -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase().orEmpty() })
+        }
     }
     val shown = files.filter { it.name.orEmpty().contains(search, ignoreCase = true) }
     LaunchedEffect(category, tab, refresh) {
@@ -106,6 +114,14 @@ private fun SuptoApp() {
                 TopAppBar(
                     title = { Column { Text("Supto Manager", color = Navy, fontWeight = FontWeight.Bold); Text("Your files, your control.", color = Color.Gray, style = MaterialTheme.typography.labelSmall) } },
                     actions = {
+                        Box {
+                            IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.Sort, "Sort files") }
+                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                listOf("Name", "Largest", "Newest", "Oldest").forEach { mode ->
+                                    DropdownMenuItem(text = { Text(mode) }, onClick = { sortMode = mode; sortMenu = false })
+                                }
+                            }
+                        }
                         IconButton(onClick = { grid = !grid }) { Icon(if (grid) Icons.Default.ViewList else Icons.Default.GridView, "Change layout") }
                         IconButton(onClick = { picker.launch(treeUri) }) { Icon(Icons.Default.FolderOpen, "Select folder") }
                     },
