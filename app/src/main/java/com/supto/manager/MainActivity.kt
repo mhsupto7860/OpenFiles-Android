@@ -73,6 +73,10 @@ private fun SuptoApp() {
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
+    val prefs = remember { context.getSharedPreferences("supto_manager", android.content.Context.MODE_PRIVATE) }
+    var darkMode by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
+    val favoriteUris = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) } }
+    val recentUris = remember { mutableStateListOf<String>().apply { addAll((prefs.getString("recent", "") ?: "").split("|").filter { it.isNotBlank() }.take(12)) } }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         permissionDenied = result.values.none { it }
@@ -111,12 +115,12 @@ private fun SuptoApp() {
     }
     val filteredMedia = mediaItems.filter { it.name.contains(search, true) }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Page, surface = Color.White)) {
+    MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF9DB5FF), background = Color(0xFF10131A), surface = Color(0xFF1B202B)) else lightColorScheme(primary = Blue, background = Page, surface = Color.White)) {
         Scaffold(
-            containerColor = Page,
+            containerColor = if (darkMode) Color(0xFF10131A) else Page,
             topBar = {
                 TopAppBar(
-                    title = { Column { Text("Supto Manager", color = Navy, fontWeight = FontWeight.Bold); Text("Your files, your control.", color = Color.Gray, style = MaterialTheme.typography.labelSmall) } },
+                    title = { Column { Text("Supto Manager", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold); Text("Your files, your control.", color = Color.Gray, style = MaterialTheme.typography.labelSmall) } },
                     actions = {
                         Box {
                             IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.Sort, "Sort files") }
@@ -127,13 +131,14 @@ private fun SuptoApp() {
                             }
                         }
                         IconButton(onClick = { grid = !grid }) { Icon(if (grid) Icons.Default.ViewList else Icons.Default.GridView, "Change layout") }
+                        IconButton(onClick = { darkMode = !darkMode; prefs.edit().putBoolean("dark_mode", darkMode).apply() }) { Icon(if (darkMode) Icons.Default.LightMode else Icons.Default.DarkMode, "Toggle dark mode") }
                         IconButton(onClick = { picker.launch(treeUri) }) { Icon(Icons.Default.FolderOpen, "Select folder") }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Page)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = Color.White) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     listOf("Home", "Browse", "Tools").forEach { item ->
                         NavigationBarItem(selected = tab == item, onClick = { tab = item; if (item == "Home") { current = root; category = null } else if (item == "Browse") category = null }, icon = {
                             Icon(when(item) { "Home" -> Icons.Default.Home; "Browse" -> Icons.Default.Folder; else -> Icons.Default.Dashboard }, item)
@@ -148,7 +153,7 @@ private fun SuptoApp() {
             }
         ) { padding ->
             when (tab) {
-                "Home" -> HomeScreen(Modifier.padding(padding), root, root != null, requestStorageAccess, { tab = "Browse"; current = root }, { result -> if (result.isDirectory) { current = result; tab = "Browse" } else launchDocument(context, result, false) }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root; if (chosen in listOf("Documents", "Archives", "Downloads") && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) requestStorageAccess() })
+                "Home" -> HomeScreen(Modifier.padding(padding), root, root != null, favoriteUris.toList(), recentUris.toList(), requestStorageAccess, { tab = "Browse"; current = root }, { result -> if (result.isDirectory) { current = result; tab = "Browse" } else launchDocument(context, result, false) }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root; if (chosen in listOf("Documents", "Archives", "Downloads") && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) requestStorageAccess() })
                 "Tools" -> ToolsScreen(Modifier.padding(padding), files, folder, context)
                 else -> Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -162,6 +167,7 @@ private fun SuptoApp() {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${selectedUris.size} selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                             TextButton(onClick = { selectedUris.clear(); selectedUris.addAll(shown.map { it.uri.toString() }) }) { Text("Select all") }
+                            TextButton(onClick = { selectedUris.forEach { if (!favoriteUris.contains(it)) favoriteUris.add(it) }; prefs.edit().putStringSet("favorites", favoriteUris.toSet()).apply(); selectedUris.clear(); notice = "Added to favorites" }) { Text("Favorite") }
                             TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = false; selectedUris.clear(); notice = "Copied to clipboard" }) { Text("Copy") }
                             TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = true; selectedUris.clear(); notice = "Ready to move" }) { Text("Cut") }
                             TextButton(onClick = { selectedUris.clear() }) { Text("Cancel") }
@@ -349,7 +355,7 @@ private fun openFile(file: DocumentFile, openFolder: (DocumentFile) -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boolean, choose: () -> Unit, browse: () -> Unit, onResult: (DocumentFile) -> Unit, category: (String) -> Unit) {
+private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boolean, favorites: List<String>, recent: List<String>, choose: () -> Unit, browse: () -> Unit, onResult: (DocumentFile) -> Unit, category: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val results = remember(root, query) { if (query.isBlank()) emptyList() else searchTree(root, query) }
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
@@ -381,6 +387,11 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
                 }
             }
         } else {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val favoriteFiles = favorites.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull() }
+        val recentFiles = recent.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull() }
+        if (favoriteFiles.isNotEmpty()) { Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); favoriteFiles.take(8).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.Star, null, tint = Blue) }, modifier = Modifier.clickable { onResult(item) }) } }
+        if (recentFiles.isNotEmpty()) { Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); recentFiles.take(5).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.History, null, tint = Blue) }, modifier = Modifier.clickable { onResult(item) }) } }
         Spacer(Modifier.height(20.dp))
         Text("Categories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(12.dp))
