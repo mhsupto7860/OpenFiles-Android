@@ -159,6 +159,10 @@ private fun SuptoApp() {
         }
     }
     LaunchedEffect(current) { selectedUris.clear() }
+    LaunchedEffect(search, files) {
+        val visibleUris = files.filter { !it.name.orEmpty().startsWith(".supto_trash_") && it.name.orEmpty().contains(search, ignoreCase = true) }.map { it.uri.toString() }.toSet()
+        selectedUris.retainAll(visibleUris)
+    }
     LaunchedEffect(category) { selectedMediaUris.clear() }
     LaunchedEffect(search, mediaItems) {
         val visibleUris = mediaItems.filter { it.name.contains(search, true) }.map { it.uri.toString() }.toSet()
@@ -486,10 +490,15 @@ private fun MediaCard(item: MediaEntry, selected: Boolean, click: () -> Unit, lo
     val thumbnail = mediaThumbnail(item)
     Card(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = click, onLongClick = longClick), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp)) {
-            when {
-                item.mime.startsWith("image/") -> AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.fillMaxWidth().height(120.dp))
-                item.mime.startsWith("video/") && thumbnail != null -> AsyncImage(model = thumbnail, contentDescription = "Video thumbnail: ${item.name}", modifier = Modifier.fillMaxWidth().height(120.dp))
-                else -> Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    item.mime.startsWith("image/") -> AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.weight(1f).height(120.dp))
+                    item.mime.startsWith("video/") && thumbnail != null -> AsyncImage(model = thumbnail, contentDescription = "Video thumbnail: ${item.name}", modifier = Modifier.weight(1f).height(120.dp))
+                    else -> Box(Modifier.weight(1f).height(120.dp), contentAlignment = Alignment.Center) {
+                        Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
+                    }
+                }
+                Checkbox(checked = selected, onCheckedChange = { longClick() })
             }
             Spacer(Modifier.height(10.dp))
             Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
@@ -510,6 +519,7 @@ private fun MediaRow(item: MediaEntry, selected: Boolean, click: () -> Unit, lon
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(humanSize(item.size) + "  ·  " + formatModified(item.dateModified), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall) }
+        Checkbox(checked = selected, onCheckedChange = { longClick() })
     }
     HorizontalDivider(color = Color(0xFFE9ECF2))
 }
@@ -659,7 +669,7 @@ private fun searchTree(root: DocumentFile?, query: String): List<DocumentFile> {
 @Composable
 private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, details: () -> Unit, favorite: () -> Unit, selected: Boolean, toggle: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    Card(Modifier.fillMaxWidth().clickable { click() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth().clickable { click() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).background(Color(0xFFE9EFFF), CircleShape), contentAlignment = Alignment.Center) {
@@ -680,7 +690,7 @@ private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, 
 @Composable
 private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, details: () -> Unit, favorite: () -> Unit, selected: Boolean, toggle: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
