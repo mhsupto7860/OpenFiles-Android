@@ -158,7 +158,7 @@ private fun SuptoApp() {
         ) { padding ->
             when (tab) {
                 "Home" -> HomeScreen(Modifier.padding(padding), root, root != null, favoriteUris.toList(), recentUris.toList(), requestStorageAccess, { tab = "Browse"; current = root }, { result -> if (result.isDirectory) { current = result; tab = "Browse" } else launchDocument(context, result, false) }, { chosen -> category = chosen; search = ""; tab = "Browse"; current = root; if (chosen in listOf("Documents", "Archives", "Downloads") && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) requestStorageAccess() })
-                "Tools" -> ToolsScreen(Modifier.padding(padding), files, folder, context)
+                "Tools" -> ToolsScreen(Modifier.padding(padding), files, folder, context) { refresh++ }
                 else -> Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (current != null && current != root) IconButton(onClick = { current = current?.parentFile; search = "" }) { Icon(Icons.Default.ArrowBack, "Back") }
@@ -253,7 +253,7 @@ private fun SuptoApp() {
             }
             if (bulkDeleteDialog) AlertDialog(onDismissRequest = { bulkDeleteDialog = false }, title = { Text("Delete selected items?") },
                 text = { Text("Selected items will be permanently deleted. This cannot be undone.") },
-                confirmButton = { TextButton(onClick = { val targets = files.filter { it.uri.toString() in selectedUris }; val failed = targets.count { !deleteTree(it) }; selectedUris.clear(); bulkDeleteDialog = false; refresh++; notice = if (failed == 0) "Deleted selected items" else "$failed item(s) could not be deleted" }) { Text("Delete", color = Color(0xFFB3261E)) } },
+                confirmButton = { TextButton(onClick = { val targets = files.filter { it.uri.toString() in selectedUris }; val failed = targets.count { !moveToTrash(it) }; selectedUris.clear(); bulkDeleteDialog = false; refresh++; notice = if (failed == 0) "Moved selected items to Trash" else "$failed item(s) could not be moved to Trash" }) { Text("Delete", color = Color(0xFFB3261E)) } },
                 dismissButton = { TextButton(onClick = { bulkDeleteDialog = false }) { Text("Cancel") } })
             deleteTarget?.let { target ->
                 AlertDialog(
@@ -556,7 +556,7 @@ private fun EmptyState(modifier: Modifier, choose: () -> Unit) {
 }
 
 @Composable
-private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: DocumentFile?, context: android.content.Context) {
+private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: DocumentFile?, context: android.content.Context, onChanged: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val stats = remember(files) { scanStorage(files) }
@@ -592,7 +592,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         else trashItems.take(50).forEach { item ->
             ListItem(headlineContent = { Text(item.name?.substringAfter('_', "Trashed item") ?: "Trashed item", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) },
-                trailingContent = { TextButton(onClick = { message = if (restoreFromTrash(item)) "Restored successfully" else "Could not restore; original name may already exist" }) { Text("Restore") } })
+                trailingContent = { TextButton(onClick = { message = if (restoreFromTrash(item)) { onChanged(); "Restored successfully" } else "Could not restore; original name may already exist" }) { Text("Restore") } })
         }
         Spacer(Modifier.height(14.dp))
         Text("ZIP tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
