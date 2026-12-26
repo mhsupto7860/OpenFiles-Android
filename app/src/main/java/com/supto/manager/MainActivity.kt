@@ -295,7 +295,7 @@ private fun SuptoApp() {
                 AlertDialog(onDismissRequest = { renameTarget = null }, title = { Text("Rename item") },
                     text = { OutlinedTextField(renameValue, { renameValue = it }, label = { Text("New name") }, singleLine = true) },
                     confirmButton = { TextButton(onClick = {
-                        if (renameValue.isNotBlank() && target.renameTo(renameValue.trim())) refresh++ else notice = "Could not rename this item"
+                        if (renameValue.isNotBlank() && !renameValue.trim().startsWith(".supto_trash_") && target.renameTo(renameValue.trim())) refresh++ else notice = "Use a valid name that does not start with the reserved Trash prefix"
                         renameTarget = null
                     }) { Text("Rename") } },
                     dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } })
@@ -644,7 +644,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         if (trashItems.isNotEmpty()) OutlinedButton(onClick = { emptyTrashConfirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Empty Trash permanently") }
         if (trashItems.isEmpty()) Text("Trash is empty.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         else trashItems.take(50).forEach { item ->
-            ListItem(headlineContent = { Text(item.name?.substringAfter('_', "Trashed item") ?: "Trashed item", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            ListItem(headlineContent = { Text(trashOriginalName(item.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) },
                 trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { message = if (restoreFromTrash(item)) { onChanged(); "Restored successfully" } else "Could not restore; original name may already exist" }) { Text("Restore") }; TextButton(onClick = { permanentDeleteTarget = item }) { Text("Delete", color = Color(0xFFB3261E)) } } })
         }
@@ -724,6 +724,7 @@ private fun scanStorage(items: List<DocumentFile>): Triple<Long, Int, Int> {
     var visited = 0
     while (pending.isNotEmpty() && visited < 10000) {
         val item = pending.removeLast(); visited++
+        if (item.name.orEmpty().startsWith(".supto_trash_")) continue
         if (item.isDirectory) { dirs++; runCatching { item.listFiles().forEach { pending.add(it) } } }
         else { count++; bytes += item.length().coerceAtLeast(0L) }
     }
@@ -867,6 +868,11 @@ private fun findTrashItems(items: List<DocumentFile>): List<DocumentFile> {
         else if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } }
     }
     return found
+}
+
+private fun trashOriginalName(name: String?): String {
+    val encoded = name?.removePrefix(".supto_trash_") ?: return "Trashed item"
+    return encoded.substringAfter("_", encoded).ifBlank { "Trashed item" }
 }
 
 private fun restoreFromTrash(item: DocumentFile): Boolean {
