@@ -683,6 +683,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
                 Text(stats?.let { humanSize(it.first) } ?: if (analysisBusy) "Scanning…" else "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(stats?.let { "${it.second} files · ${it.third} folders" } ?: "Storage scan in progress", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Text("Accessible subfolders are included.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (analysisBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -953,10 +954,10 @@ private fun isDescendant(candidate: DocumentFile, ancestor: DocumentFile): Boole
     return false
 }
 
-private fun moveToTrash(item: DocumentFile): Boolean {
+private fun moveToTrash(item: DocumentFile): Boolean = runCatching {
     val original = item.name ?: return false
-    return item.renameTo(".supto_trash_${System.currentTimeMillis()}_$original")
-}
+    item.renameTo(".supto_trash_${System.currentTimeMillis()}_$original")
+}.getOrDefault(false)
 
 private fun findTrashItems(items: List<DocumentFile>): List<DocumentFile> {
     val found = mutableListOf<DocumentFile>()
@@ -976,18 +977,33 @@ private fun trashOriginalName(name: String?): String {
     return encoded.substringAfter("_", encoded).ifBlank { "Trashed item" }
 }
 
-private fun restoreFromTrash(item: DocumentFile): Boolean {
+private fun restoreFromTrash(item: DocumentFile): Boolean = runCatching {
     val parent = item.parentFile ?: return false
     val original = item.name?.removePrefix(".supto_trash_") ?: return false
     val name = original.substringAfter('_', "")
-    if (name.isBlank() || parent.findFile(name) != null) return false
-    return item.renameTo(name)
-}
+    if (name.isBlank()) return false
+    var targetName = name
+    if (parent.findFile(targetName) != null) {
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var suffix = 1
+        do {
+            targetName = "$base (restored $suffix)$ext"
+            suffix++
+        } while (parent.findFile(targetName) != null && suffix < 10000)
+        if (parent.findFile(targetName) != null) return false
+    }
+    item.renameTo(targetName)
+}.getOrDefault(false)
 
-private fun deleteTree(item: DocumentFile): Boolean {
-    if (item.isDirectory) item.listFiles().forEach { if (!deleteTree(it)) return false }
-    return item.delete()
-}
+private fun deleteTree(item: DocumentFile): Boolean = runCatching {
+    if (item.isDirectory) {
+        val children = item.listFiles()
+        for (child in children) if (!deleteTree(child)) return false
+    }
+    item.delete()
+}.getOrDefault(false)
 
 private fun iconFor(name: String?): androidx.compose.ui.graphics.vector.ImageVector = when (name?.substringAfterLast('.', "")?.lowercase()) {
     "jpg", "jpeg", "png", "gif", "webp", "heic" -> Icons.Default.Image
