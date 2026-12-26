@@ -421,6 +421,7 @@ private fun HomeScreen(modifier: Modifier, connected: Boolean, choose: () -> Uni
 
 @Composable
 private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, selected: Boolean, toggle: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Card(Modifier.fillMaxWidth().clickable { click() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -440,6 +441,7 @@ private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, 
 
 @Composable
 private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, rename: () -> Unit, selected: Boolean, toggle: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(14.dp))
