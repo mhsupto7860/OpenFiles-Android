@@ -77,6 +77,8 @@ private fun SuptoApp() {
     var clipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var clipboardCut by remember { mutableStateOf(false) }
     var pasteBusy by remember { mutableStateOf(false) }
+    var pasteStatus by remember { mutableStateOf<String?>(null) }
+    var pasteCancel by remember { mutableStateOf<AtomicBoolean?>(null) }
     val appScope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("Home") }
     var refresh by remember { mutableIntStateOf(0) }
@@ -248,15 +250,19 @@ private fun SuptoApp() {
                                 val sources = clipboard.toList()
                                 val isCut = clipboardCut
                                 pasteBusy = true
+                                val pasteCancelFlag = AtomicBoolean(false)
+                                pasteCancel = pasteCancelFlag
                                 appScope.launch {
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching {
                                             val created = mutableListOf<DocumentFile>()
                                             try {
                                                 sources.forEach { source ->
+                                                    check(!pasteCancelFlag.get()) { "Operation cancelled" }
+                                                    pasteStatus = "Copying: " + (source.name ?: "item")
                                                     require(source.uri != destination.uri) { "Cannot paste a folder into itself" }
                                                     require(!(source.isDirectory && isDescendant(destination, source))) { "Cannot move a folder into its own subfolder" }
-                                                    created.add(copyDocument(context, source, destination))
+                                                    created.add(copyDocument(context, source, destination, pasteCancelFlag))
                                                 }
                                                 if (isCut) {
                                                     val failedDeletes = sources.count { !deleteTree(it) }
@@ -271,9 +277,19 @@ private fun SuptoApp() {
                                     }
                                     notice = result.fold({ it }, { "Paste failed; originals were kept: ${it.message}" })
                                     if (result.isSuccess) { clipboard = emptyList(); clipboardCut = false; refresh++ }
+                                    pasteStatus = null
+                                    pasteCancel = null
                                     pasteBusy = false
                                 }
                             }) { Text(if (pasteBusy) "Working…" else "Paste here") }
+                        }
+                        if (pasteBusy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(pasteStatus ?: "Copying files…", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { pasteCancel?.set(true) }) { Text("Cancel") }
+                            }
                         }
                     }
                     if (category != null) {
@@ -1039,13 +1055,14 @@ private fun unzipInto(context: android.content.Context, archive: DocumentFile, d
         throw e
     }
 }
-private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile): DocumentFile {
+private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile, cancelled: AtomicBoolean): DocumentFile {
+    check(!cancelled.get()) { "Operation cancelled" }
     val name = source.name ?: error("Unnamed item")
     require(destination.findFile(name) == null) { "An item named $name already exists" }
     if (source.isDirectory) {
         val created = destination.createDirectory(name) ?: error("Cannot create folder $name")
         try {
-            source.listFiles().forEach { copyDocument(context, it, created) }
+            source.listFiles().forEach { copyDocument(context, it, created, cancelled) }
             return created
         } catch (e: Exception) {
             deleteTree(created)
@@ -1055,7 +1072,16 @@ private fun copyDocument(context: android.content.Context, source: DocumentFile,
     val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("Cannot create $name")
     try {
         context.contentResolver.openInputStream(source.uri)?.use { input ->
-            context.contentResolver.openOutputStream(target.uri)?.use { output -> input.copyTo(output, 64 * 1024) } ?: error("Cannot write $name")
+            context.contentResolver.openOutputStream(target.uri)?.use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    check(!cancelled.get()) { "Operation cancelled" }
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                }
+                output.flush()
+            } ?: error("Cannot write $name")
         } ?: error("Cannot read $name")
         return target
     } catch (e: Exception) { target.delete(); throw e }
