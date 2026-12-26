@@ -434,7 +434,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
             busy = false
         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderZip, null); Spacer(Modifier.width(8.dp)); Text("Create ZIP of current folder") }
         files.filter { it.isFile && it.name?.endsWith(".zip", true) == true }.forEach { archive ->
-            OutlinedButton(enabled = !busy, onClick = {
+            OutlinedButton(enabled = !busy && folder != null, onClick = {
                 busy = true
                 val result = runCatching { unzipInto(context, archive, folder!!) }
                 message = result.fold({ "Extracted $it entries" }, { "Extraction failed: ${it.message}" })
