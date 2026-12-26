@@ -429,7 +429,8 @@ private fun FileCard(file: DocumentFile, click: () -> Unit, delete: () -> Unit, 
                     Icon(if (file.isDirectory) Icons.Default.Folder else iconFor(file.name), null, tint = Blue)
                 }
                 Spacer(Modifier.weight(1f))
-                Checkbox(checked = selected, onCheckedChange = { toggle() })
+                if (!file.isDirectory) { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open") }; IconButton(onClick = { launchDocument(context, file, true) }) { Icon(Icons.Default.Share, "Share") } }
+        Checkbox(checked = selected, onCheckedChange = { toggle() })
             }
             Spacer(Modifier.height(12.dp))
             Text(file.name ?: "Unnamed", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Navy)
@@ -457,6 +458,14 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
 }
 
 @Composable
+private fun launchDocument(context: android.content.Context, file: DocumentFile, share: Boolean) {
+    val uri = file.uri
+    val mime = file.type ?: context.contentResolver.getType(uri) ?: "*/*"
+    val intent = if (share) Intent(Intent.ACTION_SEND).apply { type = mime; putExtra(Intent.EXTRA_STREAM, uri); clipData = android.content.ClipData.newUri(context.contentResolver, file.name, uri) } else Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime) }
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(if (share) Intent.createChooser(intent, "Share file") else intent) }.onFailure { android.widget.Toast.makeText(context, "No compatible app found", android.widget.Toast.LENGTH_SHORT).show() }
+}
+
 private fun EmptyState(modifier: Modifier, choose: () -> Unit) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.FolderOff, null, tint = Color.Gray, modifier = Modifier.size(54.dp))
