@@ -646,12 +646,12 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         analysisBusy = false
     }
     Column(modifier.fillMaxSize().padding(18.dp)) {
-        Text("Storage tools", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy)
+        Text("Storage tools", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(16.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(18.dp)) {
-                Text("Selected folder analysis", color = Color.Gray)
-                Text(stats?.let { humanSize(it.first) } ?: if (analysisBusy) "Scanning…" else "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Navy)
+                Text("Selected folder analysis", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stats?.let { humanSize(it.first) } ?: if (analysisBusy) "Scanning…" else "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(stats?.let { "${it.second} files · ${it.third} folders" } ?: "Storage scan in progress", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 Text("Accessible subfolders are included.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
             }
