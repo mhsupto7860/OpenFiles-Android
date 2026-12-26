@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import coil.compose.AsyncImage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -71,6 +72,7 @@ private fun SuptoApp() {
     var renameValue by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var detailsTarget by remember { mutableStateOf<DocumentFile?>(null) }
+    var previewTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var bulkDeleteDialog by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
@@ -217,7 +219,7 @@ private fun SuptoApp() {
                         folder == null -> EmptyState(Modifier.weight(1f)) { picker.launch(treeUri) }
                         shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = Color.Gray) }
                         grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|")).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { if (f.name?.substringAfterLast('.', "")?.lowercase() in setOf("jpg","jpeg","png","gif","webp","bmp","heic")) previewTarget = f else launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|")).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
                             items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|" )).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
@@ -238,6 +240,12 @@ private fun SuptoApp() {
                 }) { Text("Create") } },
                 dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } }
             )
+            previewTarget?.let { item ->
+                AlertDialog(onDismissRequest = { previewTarget = null }, title = { Text(item.name ?: "Preview") },
+                    text = { AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) },
+                    confirmButton = { TextButton(onClick = { launchDocument(context, item, false); previewTarget = null }) { Text("Open with app") } },
+                    dismissButton = { TextButton(onClick = { previewTarget = null }) { Text("Close") } })
+            }
             detailsTarget?.let { item ->
                 AlertDialog(onDismissRequest = { detailsTarget = null }, title = { Text("File details") },
                     text = { Text("Name: ${item.name ?: "Unnamed"}\nType: ${item.type ?: if (item.isDirectory) "Folder" else "Unknown"}\nSize: ${if (item.isDirectory) "Folder" else humanSize(item.length())}\nModified: ${if (item.lastModified() > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.lastModified())) else "Unknown"}") },
@@ -329,7 +337,7 @@ private fun openMedia(context: android.content.Context, item: MediaEntry) {
 private fun MediaCard(item: MediaEntry, click: () -> Unit) {
     Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(14.dp)) {
-            Icon(Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(42.dp))
+            if (item.mime.startsWith("image/")) AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.fillMaxWidth().height(120.dp)) else Icon(Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(42.dp))
             Spacer(Modifier.height(10.dp))
             Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Navy)
             Text(humanSize(item.size), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
@@ -340,7 +348,7 @@ private fun MediaCard(item: MediaEntry, click: () -> Unit) {
 @Composable
 private fun MediaRow(item: MediaEntry, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(28.dp))
+        if (item.mime.startsWith("image/")) AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.size(56.dp)) else Icon(Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Medium); Text(humanSize(item.size), color = Color.Gray, style = MaterialTheme.typography.labelSmall) }
     }
@@ -554,6 +562,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     val stats = remember(files) { scanStorage(files) }
     val largest = remember(files) { findLargestFiles(files, 10) }
     val possibleDuplicates = remember(files) { findPossibleDuplicates(files) }
+    val trashItems = remember(files) { findTrashItems(files) }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Storage tools", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(16.dp))
@@ -575,6 +584,15 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         if (possibleDuplicates.isEmpty()) Text("No possible duplicates found.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         else possibleDuplicates.take(20).forEach { group ->
             ListItem(headlineContent = { Text(group.first().name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text("${group.size} copies · ${humanSize(group.first().length())} each") }, leadingContent = { Icon(Icons.Default.ContentCopy, null, tint = Blue) })
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Trash", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Items moved here can be restored to their original folder.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (trashItems.isEmpty()) Text("Trash is empty.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        else trashItems.take(50).forEach { item ->
+            ListItem(headlineContent = { Text(item.name?.substringAfter('_', "Trashed item") ?: "Trashed item", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) },
+                trailingContent = { TextButton(onClick = { message = if (restoreFromTrash(item)) "Restored successfully" else "Could not restore; original name may already exist" }) { Text("Restore") } })
         }
         Spacer(Modifier.height(14.dp))
         Text("ZIP tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -734,6 +752,32 @@ private fun isDescendant(candidate: DocumentFile, ancestor: DocumentFile): Boole
         node = node.parentFile
     }
     return false
+}
+
+private fun moveToTrash(item: DocumentFile): Boolean {
+    val original = item.name ?: return false
+    return item.renameTo(".supto_trash_${System.currentTimeMillis()}_$original")
+}
+
+private fun findTrashItems(items: List<DocumentFile>): List<DocumentFile> {
+    val found = mutableListOf<DocumentFile>()
+    val pending = ArrayDeque<DocumentFile>()
+    items.forEach { pending.add(it) }
+    var visited = 0
+    while (pending.isNotEmpty() && visited < 10000) {
+        val item = pending.removeLast(); visited++
+        if (item.name?.startsWith(".supto_trash_") == true) found.add(item)
+        else if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } }
+    }
+    return found
+}
+
+private fun restoreFromTrash(item: DocumentFile): Boolean {
+    val parent = item.parentFile ?: return false
+    val original = item.name?.removePrefix(".supto_trash_") ?: return false
+    val name = original.substringAfter('_', "")
+    if (name.isBlank() || parent.findFile(name) != null) return false
+    return item.renameTo(name)
 }
 
 private fun deleteTree(item: DocumentFile): Boolean {
