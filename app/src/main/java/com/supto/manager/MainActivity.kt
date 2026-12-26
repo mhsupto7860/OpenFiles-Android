@@ -196,21 +196,23 @@ private fun SuptoApp() {
                                 pasteBusy = true
                                 appScope.launch {
                                     val result = withContext(Dispatchers.IO) {
-                                        val created = mutableListOf<DocumentFile>()
-                                        try {
-                                            sources.forEach { source ->
-                                                require(source.uri != destination.uri) { "Cannot paste a folder into itself" }
-                                                require(!(source.isDirectory && isDescendant(destination, source))) { "Cannot move a folder into its own subfolder" }
-                                                created.add(copyDocument(context, source, destination))
+                                        runCatching {
+                                            val created = mutableListOf<DocumentFile>()
+                                            try {
+                                                sources.forEach { source ->
+                                                    require(source.uri != destination.uri) { "Cannot paste a folder into itself" }
+                                                    require(!(source.isDirectory && isDescendant(destination, source))) { "Cannot move a folder into its own subfolder" }
+                                                    created.add(copyDocument(context, source, destination))
+                                                }
+                                                if (isCut) {
+                                                    val failedDeletes = sources.count { !deleteTree(it) }
+                                                    if (failedDeletes > 0) "Copied safely, but could not remove $failedDeletes original item(s)"
+                                                    else "Move completed"
+                                                } else "Paste completed"
+                                            } catch (e: Exception) {
+                                                created.asReversed().forEach { runCatching { deleteTree(it) } }
+                                                throw e
                                             }
-                                            if (isCut) {
-                                                val failedDeletes = sources.count { !deleteTree(it) }
-                                                if (failedDeletes > 0) "Copied safely, but could not remove $failedDeletes original item(s)"
-                                                else "Move completed"
-                                            } else "Paste completed"
-                                        } catch (e: Exception) {
-                                            created.asReversed().forEach { runCatching { deleteTree(it) } }
-                                            throw e
                                         }
                                     }
                                     notice = result.fold({ it }, { "Paste failed; originals were kept: ${it.message}" })
