@@ -431,7 +431,7 @@ private fun SuptoApp() {
                         else {
                             metadataBusy = true
                             appScope.launch {
-                                val renamed = withContext(Dispatchers.IO) { runCatching { target.renameTo(name) }.getOrDefault(false) }
+                                val renamed = withContext(Dispatchers.IO) { runCatching { val parent = target.parentFile; val collision = parent?.listFiles()?.any { it.uri != target.uri && it.name.equals(name, ignoreCase = true) } == true; !collision && target.renameTo(name) }.getOrDefault(false) }
                                 metadataBusy = false
                                 if (renamed) { refresh++; notice = "Renamed successfully" } else notice = "Could not rename; check folder access and duplicate names"
                             }
@@ -825,7 +825,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         Text("Verified with SHA-256 after matching file name and size; review before deleting.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (possibleDuplicates.isEmpty()) Text("No possible duplicates found.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         else possibleDuplicates.take(20).forEach { group ->
-            ListItem(headlineContent = { Text(group.first().name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text("${group.size} copies · ${humanSize(group.first().length())} each") }, leadingContent = { Icon(Icons.Default.ContentCopy, null, tint = MaterialTheme.colorScheme.primary) })
+            ListItem(headlineContent = { Text(group.first().name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text("${group.size} identical copies · ${humanSize(group.first().length())} each\n" + group.take(3).joinToString(" · ") { it.parentFile?.name ?: "Storage" }, maxLines = 2, overflow = TextOverflow.Ellipsis) }, leadingContent = { Icon(Icons.Default.ContentCopy, null, tint = MaterialTheme.colorScheme.primary) })
         }
         Spacer(Modifier.height(14.dp))
         Text("Trash", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1080,7 +1080,7 @@ private fun copyDocument(context: android.content.Context, source: DocumentFile,
     if (source.isDirectory) {
         val created = destination.createDirectory(name) ?: error("Cannot create folder $name")
         try {
-            source.listFiles().forEach { copyDocument(context, it, created, cancelled) }
+            source.listFiles().filterNot { it.name.orEmpty().startsWith(".supto_trash_") }.forEach { copyDocument(context, it, created, cancelled) }
             return created
         } catch (e: Exception) {
             deleteTree(created)
