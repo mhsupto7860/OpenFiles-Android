@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -71,6 +72,7 @@ private fun SuptoApp() {
     var sortMode by remember { mutableStateOf("Name") }
     var sortMenu by remember { mutableStateOf(false) }
     val selectedUris = remember { mutableStateListOf<String>() }
+    val selectedMediaUris = remember { mutableStateListOf<String>() }
     var clipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var clipboardCut by remember { mutableStateOf(false) }
     var pasteBusy by remember { mutableStateOf(false) }
@@ -156,6 +158,7 @@ private fun SuptoApp() {
         }
     }
     LaunchedEffect(current) { selectedUris.clear() }
+    LaunchedEffect(category) { selectedMediaUris.clear() }
 
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF9DB5FF), background = Color(0xFF10131A), surface = Color(0xFF1B202B)) else lightColorScheme(primary = Blue, background = Page, surface = Color.White)) {
         Scaffold(
@@ -256,6 +259,26 @@ private fun SuptoApp() {
                         }
                     }
                     if (category != null) {
+                        if (selectedMediaUris.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${selectedMediaUris.size} selected", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
+                                TextButton(onClick = { selectedMediaUris.clear() }) { Text("Clear") }
+                                TextButton(onClick = { selectedMediaUris.clear(); selectedMediaUris.addAll(filteredMedia.map { it.uri.toString() }) }) { Text("Select all") }
+                                TextButton(onClick = {
+                                    val chosen = filteredMedia.filter { it.uri.toString() in selectedMediaUris }
+                                    val uris = chosen.map { it.uri }
+                                    if (uris.isNotEmpty()) {
+                                        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                            type = "*/*"
+                                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                                            clipData = android.content.ClipData.newUri(context.contentResolver, chosen.first().name, uris.first()).also { clip -> uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) } }
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        runCatching { context.startActivity(Intent.createChooser(intent, "Share selected files")) }.onFailure { notice = "Could not share selected files" }
+                                    }
+                                }) { Text("Share") }
+                            }
+                        }
                         Text("${filteredMedia.size} items  ·  Sorted by $sortMode", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         when {
                             permissionDenied -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -269,10 +292,10 @@ private fun SuptoApp() {
                                 Text(if (search.isBlank()) "No ${category!!.lowercase()} found" else "No matching files", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(filteredMedia, key = { it.uri.toString() }) { item -> MediaCard(item) { openMedia(context, item) } }
+                                items(filteredMedia, key = { it.uri.toString() }) { item -> MediaCard(item, item.uri.toString() in selectedMediaUris, { if (selectedMediaUris.isNotEmpty()) { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) } else openMedia(context, item) }, { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) }) }
                             }
                             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
-                                items(filteredMedia, key = { it.uri.toString() }) { item -> MediaRow(item) { openMedia(context, item) } }
+                                items(filteredMedia, key = { it.uri.toString() }) { item -> MediaRow(item, item.uri.toString() in selectedMediaUris, { if (selectedMediaUris.isNotEmpty()) { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) } else openMedia(context, item) }, { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) }) }
                             }
                         }
                     } else when {
@@ -452,9 +475,9 @@ private fun mediaThumbnail(item: MediaEntry): Bitmap? {
 }
 
 @Composable
-private fun MediaCard(item: MediaEntry, click: () -> Unit) {
+private fun MediaCard(item: MediaEntry, selected: Boolean, click: () -> Unit, longClick: () -> Unit) {
     val thumbnail = mediaThumbnail(item)
-    Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = click, onLongClick = longClick), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp)) {
             when {
                 item.mime.startsWith("image/") -> AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.fillMaxWidth().height(120.dp))
@@ -469,9 +492,9 @@ private fun MediaCard(item: MediaEntry, click: () -> Unit) {
 }
 
 @Composable
-private fun MediaRow(item: MediaEntry, click: () -> Unit) {
+private fun MediaRow(item: MediaEntry, selected: Boolean, click: () -> Unit, longClick: () -> Unit) {
     val thumbnail = mediaThumbnail(item)
-    Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = click, onLongClick = longClick).background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
             item.mime.startsWith("image/") -> AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.size(56.dp))
             item.mime.startsWith("video/") && thumbnail != null -> AsyncImage(model = thumbnail, contentDescription = "Video thumbnail: ${item.name}", modifier = Modifier.size(56.dp))
