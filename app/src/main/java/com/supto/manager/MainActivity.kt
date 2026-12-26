@@ -83,6 +83,7 @@ private fun SuptoApp() {
     var detailsTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var previewTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var bulkDeleteDialog by remember { mutableStateOf(false) }
+    var bulkDeleteBusy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -282,7 +283,18 @@ private fun SuptoApp() {
             }
             if (bulkDeleteDialog) AlertDialog(onDismissRequest = { bulkDeleteDialog = false }, title = { Text("Delete selected items?") },
                 text = { Text("Selected items will be permanently deleted. This cannot be undone.") },
-                confirmButton = { TextButton(onClick = { val targets = files.filter { it.uri.toString() in selectedUris }; val failed = targets.count { !moveToTrash(it) }; selectedUris.clear(); bulkDeleteDialog = false; refresh++; notice = if (failed == 0) "Moved selected items to Trash" else "$failed item(s) could not be moved to Trash" }) { Text("Delete", color = Color(0xFFB3261E)) } },
+                confirmButton = { TextButton(enabled = !bulkDeleteBusy, onClick = {
+                    val targets = files.filter { it.uri.toString() in selectedUris }
+                    bulkDeleteBusy = true
+                    bulkDeleteDialog = false
+                    appScope.launch {
+                        val failed = withContext(Dispatchers.IO) { targets.count { !moveToTrash(it) } }
+                        selectedUris.clear()
+                        refresh++
+                        notice = if (failed == 0) "Moved selected items to Trash" else "$failed item(s) could not be moved to Trash"
+                        bulkDeleteBusy = false
+                    }
+                }) { Text(if (bulkDeleteBusy) "Working…" else "Delete", color = Color(0xFFB3261E)) },
                 dismissButton = { TextButton(onClick = { bulkDeleteDialog = false }) { Text("Cancel") } })
             deleteTarget?.let { target ->
                 AlertDialog(
@@ -702,11 +714,29 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
     }
     if (emptyTrashConfirm) AlertDialog(onDismissRequest = { emptyTrashConfirm = false }, title = { Text("Empty Trash?") },
         text = { Text("All items in Trash will be permanently deleted. This cannot be undone.") },
-        confirmButton = { TextButton(onClick = { val failed = trashItems.count { !deleteTree(it) }; emptyTrashConfirm = false; onChanged(); message = if (failed == 0) "Trash emptied" else "$failed item(s) could not be deleted" }) { Text("Empty Trash", color = Color(0xFFB3261E)) } },
+        confirmButton = { TextButton(enabled = !busy, onClick = {
+            emptyTrashConfirm = false
+            busy = true
+            scope.launch {
+                val failed = withContext(Dispatchers.IO) { trashItems.count { !deleteTree(it) } }
+                busy = false
+                onChanged()
+                message = if (failed == 0) "Trash emptied" else "$failed item(s) could not be deleted"
+            }
+        }) { Text("Empty Trash", color = Color(0xFFB3261E)) },
         dismissButton = { TextButton(onClick = { emptyTrashConfirm = false }) { Text("Cancel") } })
     permanentDeleteTarget?.let { item -> AlertDialog(onDismissRequest = { permanentDeleteTarget = null }, title = { Text("Delete permanently?") },
         text = { Text("This item cannot be restored after deletion.") },
-        confirmButton = { TextButton(onClick = { val ok = deleteTree(item); permanentDeleteTarget = null; onChanged(); message = if (ok) "Permanently deleted" else "Could not delete item" }) { Text("Delete", color = Color(0xFFB3261E)) } },
+        confirmButton = { TextButton(enabled = !busy, onClick = {
+            permanentDeleteTarget = null
+            busy = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { deleteTree(item) }
+                busy = false
+                onChanged()
+                message = if (ok) "Permanently deleted" else "Could not delete item"
+            }
+        }) { Text("Delete", color = Color(0xFFB3261E)) },
         dismissButton = { TextButton(onClick = { permanentDeleteTarget = null }) { Text("Cancel") } }) }
     message?.let { AlertDialog(onDismissRequest = { message = null }, title = { Text("Storage tools") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
