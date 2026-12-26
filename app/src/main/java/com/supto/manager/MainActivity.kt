@@ -128,7 +128,7 @@ private fun SuptoApp() {
     val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val activeCategory = category
         val permissions = activeCategory?.let { mediaPermissions(it) }.orEmpty()
-        val hasAnyAccess = permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        val hasAnyAccess = permissions.isEmpty() || permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         permissionDenied = !hasAnyAccess
         if (hasAnyAccess) mediaItems = loadMedia(context, activeCategory)
     }
@@ -161,11 +161,16 @@ private fun SuptoApp() {
     LaunchedEffect(category, tab, refresh) {
         if (tab == "Browse" && category != null) {
             val permissions = mediaPermissions(category!!)
-            val hasAnyAccess = permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-            if (hasAnyAccess) { permissionDenied = false; mediaItems = loadMedia(context, category) }
-            else {
-                permissionDenied = true
-                mediaPermissionLauncher.launch(permissions.toTypedArray())
+            if (permissions.isEmpty()) {
+                permissionDenied = false
+                mediaItems = loadMedia(context, category)
+            } else {
+                val hasAnyAccess = permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+                if (hasAnyAccess) { permissionDenied = false; mediaItems = loadMedia(context, category) }
+                else {
+                    permissionDenied = true
+                    mediaPermissionLauncher.launch(permissions.toTypedArray())
+                }
             }
         }
     }
@@ -341,7 +346,7 @@ private fun SuptoApp() {
                                 items(filteredMedia, key = { it.uri.toString() }) { item -> MediaCard(item, item.uri.toString() in selectedMediaUris, { if (selectedMediaUris.isNotEmpty()) { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) } else if (item.mime.startsWith("audio/") || item.mime.startsWith("video/")) { playerUri = item.uri; playerTitle = item.name } else openMedia(context, item) }, { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) }) }
                             }
                             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
-                                items(filteredMedia, key = { it.uri.toString() }) { item -> MediaRow(item, item.uri.toString() in selectedMediaUris, { if (selectedMediaUris.isNotEmpty()) { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) } else openMedia(context, item) }, { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) }) }
+                                items(filteredMedia, key = { it.uri.toString() }) { item -> MediaRow(item, item.uri.toString() in selectedMediaUris, { if (selectedMediaUris.isNotEmpty()) { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) } else if (item.mime.startsWith("audio/") || item.mime.startsWith("video/")) { playerUri = item.uri; playerTitle = item.name } else openMedia(context, item) }, { if (item.uri.toString() in selectedMediaUris) selectedMediaUris.remove(item.uri.toString()) else selectedMediaUris.add(item.uri.toString()) }) }
                             }
                         }
                     } else when {
@@ -351,7 +356,7 @@ private fun SuptoApp() {
                             items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { val ext = f.name?.substringAfterLast('.', "")?.lowercase(); if (ext in setOf("jpg","jpeg","png","gif","webp","bmp","heic")) previewTarget = f else if (ext in setOf("mp3","wav","m4a","aac","ogg","flac","opus","mp4","mkv","mov","webm","3gp")) { playerUri = f.uri; playerTitle = f.name.orEmpty() } else launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|")).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|" )).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else if (f.isDirectory) { current = f; search = "" } else { val ext = f.name?.substringAfterLast('.', "")?.lowercase(); if (ext in setOf("jpg","jpeg","png","gif","webp","bmp","heic")) previewTarget = f else if (ext in setOf("mp3","wav","m4a","aac","ogg","flac","opus","mp4","mkv","mov","webm","3gp")) { playerUri = f.uri; playerTitle = f.name.orEmpty() } else launchDocument(context, f, false); recentUris.remove(f.uri.toString()); recentUris.add(0, f.uri.toString()); while (recentUris.size > 12) recentUris.removeAt(recentUris.lastIndex); prefs.edit().putString("recent", recentUris.joinToString("|")).apply() } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, { detailsTarget = f }, { toggleFavorite(f, favoriteUris, prefs) }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                     }
                 }
@@ -751,8 +756,6 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
     HorizontalDivider(color = Color(0xFFE9ECF2))
 }
 
-private fun isSafeItemName(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." && !name.startsWith(".supto_trash_") && name.none { it == '/' || it == '\\' || it.code < 32 || it.code == 127 }
-
 private fun toggleFavorite(file: DocumentFile, favorites: androidx.compose.runtime.snapshots.SnapshotStateList<String>, prefs: android.content.SharedPreferences) {
     val uri = file.uri.toString()
     if (uri in favorites) favorites.remove(uri) else favorites.add(uri)
@@ -997,22 +1000,35 @@ private fun scanStorage(items: List<DocumentFile>): Triple<Long, Int, Int> {
 }
 
 private fun zipFolder(context: android.content.Context, folder: DocumentFile, cancelled: AtomicBoolean): DocumentFile {
-    val filename = (folder.name ?: "Folder").replace(Regex("[^A-Za-z0-9._-]"), "_") + ".zip"
+    val filename = (folder.name ?: "Folder").replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "Folder" } + ".zip"
+    require(findChildIgnoreCase(folder, filename) == null) { "An archive named $filename already exists" }
     val output = folder.createFile("application/zip", filename) ?: error("Cannot create ZIP here")
     try {
         context.contentResolver.openOutputStream(output.uri)?.use { stream ->
             ZipOutputStream(stream).use { zip ->
                 val pending = ArrayDeque<Pair<DocumentFile, String>>()
-                folder.listFiles().filter { it.uri != output.uri && !it.name.orEmpty().startsWith(".supto_trash_") && it.name?.endsWith(".zip", true) != true }.forEach { pending.add(it to (it.name ?: "item")) }
+                folder.listFiles().filter { it.uri != output.uri && !it.name.orEmpty().startsWith(".supto_trash_") }.forEach { file ->
+                    val name = file.name ?: error("Unnamed item in folder")
+                    require(isSafeItemName(name)) { "Unsafe item name: $name" }
+                    pending.add(file to name)
+                }
+                val seenEntries = mutableSetOf<String>()
                 var n = 0
                 while (pending.isNotEmpty() && n++ < 10000) {
                     check(!cancelled.get()) { "Operation cancelled" }
                     val (file, path) = pending.removeLast()
+                    val entryPath = if (file.isDirectory) path.trimEnd('/') + "/" else path
+                    val entryKey = entryPath.trimEnd('/').lowercase(java.util.Locale.ROOT)
+                    require(seenEntries.add(entryKey)) { "Duplicate archive path: $entryPath" }
                     if (file.isDirectory) {
-                        zip.putNextEntry(ZipEntry(path.trimEnd('/') + "/")); zip.closeEntry()
-                        file.listFiles().filter { !it.name.orEmpty().startsWith(".supto_trash_") }.forEach { pending.add(it to "$path/${it.name ?: "item"}") }
+                        zip.putNextEntry(ZipEntry(entryPath)); zip.closeEntry()
+                        file.listFiles().filter { !it.name.orEmpty().startsWith(".supto_trash_") }.forEach { child ->
+                            val childName = child.name ?: error("Unnamed item in folder")
+                            require(isSafeItemName(childName)) { "Unsafe item name: $childName" }
+                            pending.add(child to "$path/$childName")
+                        }
                     } else {
-                        zip.putNextEntry(ZipEntry(path))
+                        zip.putNextEntry(ZipEntry(entryPath))
                         context.contentResolver.openInputStream(file.uri)?.use { input ->
                             val buffer = ByteArray(8192)
                             while (true) {
@@ -1042,24 +1058,21 @@ private fun unzipInto(context: android.content.Context, archive: DocumentFile, d
                 while (true) {
                     check(!cancelled.get()) { "Operation cancelled" }
                     val entry = zip.nextEntry ?: break
-                    val safe = entry.name.replace('\\', '/')
-                    require(!safe.startsWith('/') && safe.split('/').none { it == ".." || it == "." }) { "Unsafe ZIP path" }
-                    val parts = safe.split('/').filter { it.isNotBlank() }
-                    require(parts.none { !isSafeItemName(it) }) { "Unsafe ZIP entry name" }
+                    val parts = safeZipEntrySegments(entry.name)
                     if (parts.isNotEmpty()) {
                         var parent = destination
                         parts.dropLast(1).forEach { part ->
-                            val existing = parent.findFile(part)
+                            val existing = findChildIgnoreCase(parent, part)
                             require(existing == null || existing.isDirectory) { "A file blocks folder $part" }
                             parent = existing ?: (parent.createDirectory(part) ?: error("Cannot create folder $part")).also { created.add(it) }
                         }
                         val name = parts.last()
                         if (entry.isDirectory) {
-                            val existing = parent.findFile(name)
+                            val existing = findChildIgnoreCase(parent, name)
                             require(existing == null || existing.isDirectory) { "A file named $name already exists" }
                             if (existing == null) created.add(parent.createDirectory(name) ?: error("Cannot create folder $name"))
                         } else {
-                            require(parent.findFile(name) == null) { "An item named $name already exists" }
+                            require(findChildIgnoreCase(parent, name) == null) { "An item named $name already exists" }
                             val target = parent.createFile("application/octet-stream", name) ?: error("Cannot create file $name")
                             created.add(target)
                             context.contentResolver.openOutputStream(target.uri)?.use { output ->
@@ -1090,7 +1103,7 @@ private fun unzipInto(context: android.content.Context, archive: DocumentFile, d
 private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile, cancelled: AtomicBoolean): DocumentFile {
     check(!cancelled.get()) { "Operation cancelled" }
     val name = source.name ?: error("Unnamed item")
-    require(destination.findFile(name) == null) { "An item named $name already exists" }
+    require(findChildIgnoreCase(destination, name) == null) { "An item named $name already exists" }
     if (source.isDirectory) {
         val created = destination.createDirectory(name) ?: error("Cannot create folder $name")
         try {
@@ -1128,18 +1141,22 @@ private fun isDescendant(candidate: DocumentFile, ancestor: DocumentFile): Boole
     return false
 }
 
+
+private fun findChildIgnoreCase(parent: DocumentFile, name: String): DocumentFile? =
+    parent.listFiles().firstOrNull { it.name.equals(name, ignoreCase = true) }
+
 private fun moveToTrash(item: DocumentFile): Boolean = runCatching {
     val original = item.name ?: return false
     if (original.startsWith(".supto_trash_")) return false
     val parent = item.parentFile ?: return false
     val stamp = System.currentTimeMillis()
-    var candidate = ".supto_trash_${stamp}_$original"
-    var suffix = 1
-    while (parent.findFile(candidate) != null && suffix < 10000) {
-        candidate = ".supto_trash_${stamp}_${suffix}_$original"
+    var suffix = 0
+    var candidate = ".supto_trash_${stamp}__$original"
+    while (findChildIgnoreCase(parent, candidate) != null && suffix < 10000) {
         suffix++
+        candidate = ".supto_trash_${stamp}_${suffix}__$original"
     }
-    parent.findFile(candidate) == null && item.renameTo(candidate)
+    findChildIgnoreCase(parent, candidate) == null && item.renameTo(candidate)
 }.getOrDefault(false)
 
 private fun findTrashItems(items: List<DocumentFile>): List<DocumentFile> {
@@ -1155,16 +1172,11 @@ private fun findTrashItems(items: List<DocumentFile>): List<DocumentFile> {
     return found
 }
 
-private fun trashOriginalName(name: String?): String {
-    val encoded = name?.removePrefix(".supto_trash_") ?: return "Trashed item"
-    return encoded.substringAfter("_", encoded).ifBlank { "Trashed item" }
-}
+private fun trashOriginalName(name: String?): String = parseTrashOriginalName(name) ?: "Trashed item"
 
 private fun restoreFromTrash(item: DocumentFile): Boolean = runCatching {
     val parent = item.parentFile ?: return false
-    val original = item.name?.removePrefix(".supto_trash_") ?: return false
-    val name = original.substringAfter('_', "")
-    if (name.isBlank()) return false
+    val name = parseTrashOriginalName(item.name) ?: return false
     var targetName = name
     if (parent.findFile(targetName) != null) {
         val dot = name.lastIndexOf('.')
