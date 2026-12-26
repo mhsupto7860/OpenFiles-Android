@@ -111,8 +111,10 @@ private fun SuptoApp() {
     val recentUris = remember { mutableStateListOf<String>().apply { addAll((prefs.getString("recent", "") ?: "").split("|").filter { it.isNotBlank() }.take(12)) } }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        permissionDenied = result.values.none { it }
-        if (result.values.any { it }) mediaItems = loadMedia(context, category)
+        val activeCategory = category
+        val required = activeCategory?.let { mediaPermissions(it).filterNot { permission -> permission == Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED } }.orEmpty()
+        permissionDenied = required.any { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (!permissionDenied) mediaItems = loadMedia(context, activeCategory)
     }
     val manageAccessLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -550,7 +552,13 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
     var searching by remember { mutableStateOf(false) }
     LaunchedEffect(root, query) {
         if (query.isBlank()) { results = emptyList(); searching = false }
-        else { searching = true; results = withContext(Dispatchers.IO) { searchTree(root, query) }; searching = false }
+        else {
+            searching = true
+            kotlinx.coroutines.delay(250)
+            val found = withContext(Dispatchers.IO) { searchTree(root, query.trim()) }
+            results = found
+            searching = false
+        }
     }
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(12.dp))
@@ -903,7 +911,10 @@ private fun findPossibleDuplicates(items: List<DocumentFile>): List<List<Documen
         if (item.name.orEmpty().startsWith(".supto_trash_")) continue
         if (item.isDirectory) runCatching { item.listFiles().forEach { pending.add(it) } } else all.add(item)
     }
-    return all.groupBy { (it.name.orEmpty().lowercase()) to it.length() }.values.filter { it.size > 1 }.take(100)
+    return all.filter { it.length() > 0L }
+        .groupBy { (it.name.orEmpty().lowercase()) to it.length() }
+        .values.filter { it.size > 1 }
+        .take(100)
 }
 private fun findLargestFiles(items: List<DocumentFile>, limit: Int): List<DocumentFile> {
     val result = mutableListOf<DocumentFile>()
@@ -1053,7 +1064,16 @@ private fun isDescendant(candidate: DocumentFile, ancestor: DocumentFile): Boole
 
 private fun moveToTrash(item: DocumentFile): Boolean = runCatching {
     val original = item.name ?: return false
-    item.renameTo(".supto_trash_${System.currentTimeMillis()}_$original")
+    if (original.startsWith(".supto_trash_")) return false
+    val parent = item.parentFile ?: return false
+    val stamp = System.currentTimeMillis()
+    var candidate = ".supto_trash_${stamp}_$original"
+    var suffix = 1
+    while (parent.findFile(candidate) != null && suffix < 10000) {
+        candidate = ".supto_trash_${stamp}_${suffix}_$original"
+        suffix++
+    }
+    parent.findFile(candidate) == null && item.renameTo(candidate)
 }.getOrDefault(false)
 
 private fun findTrashItems(items: List<DocumentFile>): List<DocumentFile> {
