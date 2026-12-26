@@ -1,6 +1,9 @@
 package com.supto.manager
 
 import android.net.Uri
+import android.graphics.Bitmap
+import android.util.Size
+import java.util.concurrent.atomic.AtomicBoolean
 import android.content.Intent
 import android.provider.MediaStore
 import android.Manifest
@@ -337,12 +340,30 @@ private fun openMedia(context: android.content.Context, item: MediaEntry) {
 }
 
 @Composable
+private fun mediaThumbnail(item: MediaEntry): Bitmap? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val thumbnail by produceState<Bitmap?>(null, item.uri, item.mime) {
+        if (item.mime.startsWith("video/") && Build.VERSION.SDK_INT >= 29) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.loadThumbnail(item.uri, Size(480, 320), null) }.getOrNull()
+            }
+        }
+    }
+    return thumbnail
+}
+
+@Composable
 private fun MediaCard(item: MediaEntry, click: () -> Unit) {
-    Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    val thumbnail = mediaThumbnail(item)
+    Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp)) {
-            if (item.mime.startsWith("image/")) AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.fillMaxWidth().height(120.dp)) else Icon(Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(42.dp))
+            when {
+                item.mime.startsWith("image/") -> AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.fillMaxWidth().height(120.dp))
+                item.mime.startsWith("video/") && thumbnail != null -> AsyncImage(model = thumbnail, contentDescription = "Video thumbnail: ${item.name}", modifier = Modifier.fillMaxWidth().height(120.dp))
+                else -> Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(42.dp))
+            }
             Spacer(Modifier.height(10.dp))
-            Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Navy)
+            Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
             Text(humanSize(item.size), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
         }
     }
@@ -350,8 +371,13 @@ private fun MediaCard(item: MediaEntry, click: () -> Unit) {
 
 @Composable
 private fun MediaRow(item: MediaEntry, click: () -> Unit) {
+    val thumbnail = mediaThumbnail(item)
     Row(Modifier.fillMaxWidth().clickable { click() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (item.mime.startsWith("image/")) AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.size(56.dp)) else Icon(Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(28.dp))
+        when {
+            item.mime.startsWith("image/") -> AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.size(56.dp))
+            item.mime.startsWith("video/") && thumbnail != null -> AsyncImage(model = thumbnail, contentDescription = "Video thumbnail: ${item.name}", modifier = Modifier.size(56.dp))
+            else -> Icon(if (item.mime.startsWith("video/")) Icons.Default.VideoFile else if (item.mime.startsWith("audio/")) Icons.Default.AudioFile else Icons.Default.InsertDriveFile, null, tint = Blue, modifier = Modifier.size(28.dp))
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Medium); Text(humanSize(item.size), color = Color.Gray, style = MaterialTheme.typography.labelSmall) }
     }
@@ -562,6 +588,7 @@ private fun EmptyState(modifier: Modifier, choose: () -> Unit) {
 private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: DocumentFile?, context: android.content.Context, onChanged: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var cancelFlag by remember { mutableStateOf<AtomicBoolean?>(null) }
     val scope = rememberCoroutineScope()
     var emptyTrashConfirm by remember { mutableStateOf(false) }
     var permanentDeleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
@@ -606,7 +633,9 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         Button(enabled = folder != null && !busy, onClick = {
             busy = true
             scope.launch {
-                val result = withContext(Dispatchers.IO) { runCatching { zipFolder(context, folder!!) } }
+                val flag = AtomicBoolean(false); cancelFlag = flag
+                val result = withContext(Dispatchers.IO) { runCatching { zipFolder(context, folder!!, flag) } }
+                cancelFlag = null
                 message = result.fold({ "Created ${it.name}" }, { "ZIP failed: ${it.message}" })
                 busy = false
                 onChanged()
@@ -616,14 +645,22 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
             OutlinedButton(enabled = !busy && folder != null, onClick = {
                 busy = true
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { runCatching { unzipInto(context, archive, folder!!) } }
+                    val flag = AtomicBoolean(false); cancelFlag = flag
+                    val result = withContext(Dispatchers.IO) { runCatching { unzipInto(context, archive, folder!!, flag) } }
+                    cancelFlag = null
                     message = result.fold({ "Extracted $it entries" }, { "Extraction failed: ${it.message}" })
                     busy = false
                     onChanged()
                 }
             }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Unarchive, null); Spacer(Modifier.width(8.dp)); Text("Extract ${archive.name}") }
         }
-        if (busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Working… please keep the app open.", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+        if (busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Working… please keep the app open.", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { cancelFlag?.set(true) }) { Text("Cancel") }
+            }
+        }
         Text("ZIP create/extract runs in the background. RAR and 7z extraction are not supported yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
     if (emptyTrashConfirm) AlertDialog(onDismissRequest = { emptyTrashConfirm = false }, title = { Text("Empty Trash?") },
@@ -671,7 +708,7 @@ private fun scanStorage(items: List<DocumentFile>): Triple<Long, Int, Int> {
     return Triple(bytes, count, dirs)
 }
 
-private fun zipFolder(context: android.content.Context, folder: DocumentFile): DocumentFile {
+private fun zipFolder(context: android.content.Context, folder: DocumentFile, cancelled: AtomicBoolean): DocumentFile {
     val filename = (folder.name ?: "Folder").replace(Regex("[^A-Za-z0-9._-]"), "_") + ".zip"
     val output = folder.createFile("application/zip", filename) ?: error("Cannot create ZIP here")
     try {
@@ -681,13 +718,22 @@ private fun zipFolder(context: android.content.Context, folder: DocumentFile): D
                 folder.listFiles().filter { it.uri != output.uri && it.name?.endsWith(".zip", true) != true }.forEach { pending.add(it to (it.name ?: "item")) }
                 var n = 0
                 while (pending.isNotEmpty() && n++ < 10000) {
+                    check(!cancelled.get()) { "Operation cancelled" }
                     val (file, path) = pending.removeLast()
                     if (file.isDirectory) {
                         zip.putNextEntry(ZipEntry(path.trimEnd('/') + "/")); zip.closeEntry()
                         file.listFiles().forEach { pending.add(it to "$path/${it.name ?: "item"}") }
                     } else {
                         zip.putNextEntry(ZipEntry(path))
-                        context.contentResolver.openInputStream(file.uri)?.use { it.copyTo(zip) } ?: error("Cannot read ${file.name}")
+                        context.contentResolver.openInputStream(file.uri)?.use { input ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                check(!cancelled.get()) { "Operation cancelled" }
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                zip.write(buffer, 0, read)
+                            }
+                        } ?: error("Cannot read ${file.name}")
                         zip.closeEntry()
                     }
                 }
@@ -698,7 +744,7 @@ private fun zipFolder(context: android.content.Context, folder: DocumentFile): D
     } catch (e: Exception) { output.delete(); throw e }
 }
 
-private fun unzipInto(context: android.content.Context, archive: DocumentFile, destination: DocumentFile): Int {
+private fun unzipInto(context: android.content.Context, archive: DocumentFile, destination: DocumentFile, cancelled: AtomicBoolean): Int {
     var count = 0
     var totalBytes = 0L
     val created = mutableListOf<DocumentFile>()
@@ -706,6 +752,7 @@ private fun unzipInto(context: android.content.Context, archive: DocumentFile, d
         context.contentResolver.openInputStream(archive.uri)?.use { input ->
             ZipInputStream(input).use { zip ->
                 while (true) {
+                    check(!cancelled.get()) { "Operation cancelled" }
                     val entry = zip.nextEntry ?: break
                     val safe = entry.name.replace('\\', '/')
                     require(!safe.startsWith('/') && safe.split('/').none { it == ".." || it == "." }) { "Unsafe ZIP path" }
@@ -729,6 +776,7 @@ private fun unzipInto(context: android.content.Context, archive: DocumentFile, d
                             context.contentResolver.openOutputStream(target.uri)?.use { output ->
                                 val buffer = ByteArray(8192)
                                 while (true) {
+                                    check(!cancelled.get()) { "Operation cancelled" }
                                     val read = zip.read(buffer)
                                     if (read < 0) break
                                     totalBytes += read
