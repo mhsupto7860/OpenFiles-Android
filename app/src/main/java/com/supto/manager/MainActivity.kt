@@ -579,6 +579,7 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
             searching = true
             kotlinx.coroutines.delay(250)
             val found = withContext(Dispatchers.IO) { searchTree(root, query.trim()) }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             results = found
             searching = false
         }
@@ -680,13 +681,14 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
     }
 }
 
-private fun searchTree(root: DocumentFile?, query: String): List<DocumentFile> {
+private suspend fun searchTree(root: DocumentFile?, query: String): List<DocumentFile> {
     if (root == null) return emptyList()
     val found = mutableListOf<DocumentFile>()
     val pending = ArrayDeque<DocumentFile>()
     pending.add(root)
     var visited = 0
     while (pending.isNotEmpty() && visited < 5000 && found.size < 200) {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         val item = pending.removeFirst()
         visited++
         if (!item.name.orEmpty().startsWith(".supto_trash_")) {
