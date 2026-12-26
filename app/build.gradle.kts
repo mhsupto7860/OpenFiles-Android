@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.supto.manager"
     compileSdk = 35
-    defaultConfig { applicationId = "com.supto.manager"; minSdk = 23; targetSdk = 35; versionCode = 5; versionName = "1.3.0" }
+    defaultConfig { applicationId = "com.supto.manager"; minSdk = 23; targetSdk = 35; versionCode = 6; versionName = "1.4.0" }
     buildTypes { release { isMinifyEnabled = false }; debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" } }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
