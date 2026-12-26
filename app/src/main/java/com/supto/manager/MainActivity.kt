@@ -89,6 +89,19 @@ private fun SuptoApp() {
     var permissionDenied by remember { mutableStateOf(false) }
     var darkMode by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
     val favoriteUris = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) } }
+    LaunchedEffect(treeUri) {
+        val saved = treeUri
+        if (saved != null) {
+            val hasPersistedGrant = context.contentResolver.persistedUriPermissions.any { it.uri == saved && it.isReadPermission }
+            val canOpenTree = hasPersistedGrant && runCatching { DocumentFile.fromTreeUri(context, saved)?.exists() == true }.getOrDefault(false)
+            if (!canOpenTree) {
+                treeUri = null
+                current = null
+                prefs.edit().remove("tree_uri").apply()
+                notice = "Saved folder access expired. Please select the folder again."
+            }
+        }
+    }
     val recentUris = remember { mutableStateListOf<String>().apply { addAll((prefs.getString("recent", "") ?: "").split("|").filter { it.isNotBlank() }.take(12)) } }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -668,8 +681,8 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
             Column(Modifier.padding(18.dp)) {
                 Text("Selected folder analysis", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stats?.let { humanSize(it.first) } ?: if (analysisBusy) "Scanning…" else "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Text(stats?.let { "${it.second} files · ${it.third} folders" } ?: "Storage scan in progress", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
-                Text("Accessible subfolders are included.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text(stats?.let { "${it.second} files · ${it.third} folders" } ?: "Storage scan in progress", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Accessible subfolders are included.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -678,7 +691,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         else largest.forEach { file -> ListItem(headlineContent = { Text(file.name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text(humanSize(file.length())) }, leadingContent = { Icon(iconFor(file.name), null, tint = Blue) }, trailingContent = { IconButton(onClick = { launchDocument(context, file, false) }) { Icon(Icons.Default.OpenInNew, "Open file") } }) }
         Spacer(Modifier.height(14.dp))
         Text("Possible duplicates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Matched by file name and size; review before deleting.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        Text("Matched by file name and size; review before deleting.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (possibleDuplicates.isEmpty()) Text("No possible duplicates found.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         else possibleDuplicates.take(20).forEach { group ->
             ListItem(headlineContent = { Text(group.first().name ?: "Unnamed", maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingContent = { Text("${group.size} copies · ${humanSize(group.first().length())} each") }, leadingContent = { Icon(Icons.Default.ContentCopy, null, tint = Blue) })
