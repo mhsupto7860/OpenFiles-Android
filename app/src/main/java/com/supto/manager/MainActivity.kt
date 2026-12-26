@@ -281,29 +281,45 @@ private fun SuptoApp() {
                     text = { Text("Name: ${item.name ?: "Unnamed"}\nType: ${item.type ?: if (item.isDirectory) "Folder" else "Unknown"}\nSize: ${if (item.isDirectory) "Folder" else humanSize(item.length())}\nModified: ${if (item.lastModified() > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.lastModified())) else "Unknown"}") },
                     confirmButton = { TextButton(onClick = { detailsTarget = null }) { Text("Close") } })
             }
-            if (bulkDeleteDialog) AlertDialog(onDismissRequest = { bulkDeleteDialog = false }, title = { Text("Delete selected items?") },
-                text = { Text("Selected items will be permanently deleted. This cannot be undone.") },
-                confirmButton = { TextButton(enabled = !bulkDeleteBusy, onClick = {
-                    val targets = files.filter { it.uri.toString() in selectedUris }
-                    bulkDeleteBusy = true
-                    bulkDeleteDialog = false
-                    appScope.launch {
-                        val failed = withContext(Dispatchers.IO) { targets.count { !moveToTrash(it) } }
-                        selectedUris.clear()
-                        refresh++
-                        notice = if (failed == 0) "Moved selected items to Trash" else "$failed item(s) could not be moved to Trash"
-                        bulkDeleteBusy = false
-                    }
-                }) { Text(if (bulkDeleteBusy) "Working…" else "Delete", color = Color(0xFFB3261E)) },
-                dismissButton = { TextButton(onClick = { bulkDeleteDialog = false }) { Text("Cancel") } })
+            if (bulkDeleteDialog) {
+                AlertDialog(
+                    onDismissRequest = { bulkDeleteDialog = false },
+                    title = { Text("Move selected items to Trash?") },
+                    text = { Text("Selected items will be moved to Trash and can be restored later.") },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !bulkDeleteBusy,
+                            onClick = {
+                                val targets = files.filter { it.uri.toString() in selectedUris }
+                                bulkDeleteBusy = true
+                                bulkDeleteDialog = false
+                                appScope.launch {
+                                    val failed = withContext(Dispatchers.IO) { targets.count { item -> !moveToTrash(item) } }
+                                    selectedUris.clear()
+                                    refresh++
+                                    notice = if (failed == 0) "Moved selected items to Trash" else "$failed item(s) could not be moved to Trash"
+                                    bulkDeleteBusy = false
+                                }
+                            }
+                        ) { Text(if (bulkDeleteBusy) "Working…" else "Move to Trash", color = Color(0xFFB3261E)) }
+                    },
+                    dismissButton = { TextButton(onClick = { bulkDeleteDialog = false }) { Text("Cancel") } }
+                )
+            }
             deleteTarget?.let { target ->
                 AlertDialog(
                     onDismissRequest = { deleteTarget = null },
                     title = { Text("Delete item?") },
                     text = { Text("This item will be moved to Trash. You can restore it later from Storage tools.") },
-                    confirmButton = { TextButton(onClick = {
-                        if (moveToTrash(target)) { refresh++; notice = "Moved to Trash" } else notice = "Could not move this item to Trash"
+                    confirmButton = { TextButton(enabled = !bulkDeleteBusy, onClick = {
                         deleteTarget = null
+                        bulkDeleteBusy = true
+                        appScope.launch {
+                            val ok = withContext(Dispatchers.IO) { moveToTrash(target) }
+                            if (ok) refresh++
+                            notice = if (ok) "Moved to Trash" else "Could not move this item to Trash"
+                            bulkDeleteBusy = false
+                        }
                     }) { Text("Move to Trash", color = Color(0xFFB3261E)) } },
                     dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
                 )
