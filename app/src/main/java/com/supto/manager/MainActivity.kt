@@ -69,6 +69,7 @@ private fun SuptoApp() {
     var folderName by remember { mutableStateOf("") }
     var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var renameValue by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -198,7 +199,7 @@ private fun SuptoApp() {
                         folder == null -> EmptyState(Modifier.weight(1f)) { picker.launch(treeUri) }
                         shown.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (search.isBlank()) "This folder is empty" else "No matching files", color = Color.Gray) }
                         grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
                             items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
@@ -219,6 +220,18 @@ private fun SuptoApp() {
                 }) { Text("Create") } },
                 dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } }
             )
+            deleteTarget?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { deleteTarget = null },
+                    title = { Text("Delete item?") },
+                    text = { Text("Are you sure you want to delete this item? This cannot be undone.") },
+                    confirmButton = { TextButton(onClick = {
+                        if (deleteTree(target)) refresh++ else notice = "Could not delete this item completely"
+                        deleteTarget = null
+                    }) { Text("Delete", color = Color(0xFFB3261E)) } },
+                    dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
+                )
+            }
             renameTarget?.let { target ->
                 AlertDialog(onDismissRequest = { renameTarget = null }, title = { Text("Rename item") },
                     text = { OutlinedTextField(renameValue, { renameValue = it }, label = { Text("New name") }, singleLine = true) },
