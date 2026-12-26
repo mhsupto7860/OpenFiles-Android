@@ -112,7 +112,7 @@ private fun SuptoApp() {
             else -> all.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase().orEmpty() })
         }
     }
-    val shown = files.filter { it.name.orEmpty().contains(search, ignoreCase = true) }
+    val shown = files.filter { !it.name.orEmpty().startsWith(".supto_trash_") && it.name.orEmpty().contains(search, ignoreCase = true) }
     LaunchedEffect(category, tab, refresh) {
         if (tab == "Browse" && category != null) {
             val missing = mediaPermissions(category!!).filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
