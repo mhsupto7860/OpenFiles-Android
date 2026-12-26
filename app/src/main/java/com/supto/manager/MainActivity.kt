@@ -71,6 +71,9 @@ private fun SuptoApp() {
     var renameValue by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var detailsTarget by remember { mutableStateOf<DocumentFile?>(null) }
+    val prefs = remember { context.getSharedPreferences("supto_manager", android.content.Context.MODE_PRIVATE) }
+    val recentUris = remember { mutableStateListOf<String>().apply { addAll((prefs.getString("recent", "") ?: "").split("|").filter { it.isNotBlank() }.take(20)) } }
     var mediaItems by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
 
@@ -161,6 +164,7 @@ private fun SuptoApp() {
                     if (category == null && selectedUris.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${selectedUris.size} selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = { selectedUris.clear(); selectedUris.addAll(shown.map { it.uri.toString() }) }) { Text("Select all") }
                             TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = false; selectedUris.clear(); notice = "Copied to clipboard" }) { Text("Copy") }
                             TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = true; selectedUris.clear(); notice = "Ready to move" }) { Text("Cut") }
                             TextButton(onClick = { selectedUris.clear() }) { Text("Cancel") }
@@ -170,8 +174,16 @@ private fun SuptoApp() {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("${clipboard.size} item(s) ready", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                             Button(enabled = folder != null, onClick = {
-                                val result = runCatching { clipboard.forEach { source -> copyDocument(context, source, folder!!); if (clipboardCut) deleteTree(source) } }
-                                if (result.isSuccess) { notice = "Paste completed"; clipboard = emptyList(); clipboardCut = false; refresh++ }
+                                val destination = folder!!
+                                val result = runCatching {
+                                    clipboard.forEach { source ->
+                                        require(source.uri != destination.uri) { "Cannot paste a folder into itself" }
+                                        require(!(source.isDirectory && isDescendant(destination, source))) { "Cannot move a folder into its own subfolder" }
+                                        val copied = copyDocument(context, source, destination)
+                                        if (clipboardCut && !deleteTree(source)) { deleteTree(copied); error("Move failed; original item was kept") }
+                                    }
+                                }
+                                if (result.isSuccess) { notice = if (clipboardCut) "Move completed" else "Paste completed"; clipboard = emptyList(); clipboardCut = false; refresh++ }
                                 else notice = "Paste failed: ${result.exceptionOrNull()?.message}"
                             }) { Text("Paste here") }
                         }
@@ -202,7 +214,7 @@ private fun SuptoApp() {
                             items(shown, key = { it.uri.toString() }) { f -> FileCard(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
-                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { if (f.delete()) refresh++ else notice = "Could not delete this item" }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
+                            items(shown, key = { it.uri.toString() }) { f -> FileRow(f, { if (selectedUris.isNotEmpty()) { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) } else openFile(f) { current = it; search = "" } }, { deleteTarget = f }, { renameTarget = f; renameValue = f.name.orEmpty() }, f.uri.toString() in selectedUris, { if (f.uri.toString() in selectedUris) selectedUris.remove(f.uri.toString()) else selectedUris.add(f.uri.toString()) }) }
                         }
                     }
                 }
@@ -240,6 +252,11 @@ private fun SuptoApp() {
                         renameTarget = null
                     }) { Text("Rename") } },
                     dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } })
+            }
+            detailsTarget?.let { item ->
+                AlertDialog(onDismissRequest = { detailsTarget = null }, title = { Text("File details") },
+                    text = { Text("Name: ${item.name}\nType: ${item.type ?: if (item.isDirectory) "Folder" else "Unknown"}\nSize: ${if (item.isDirectory) "—" else humanSize(item.length())}\nModified: ${if (item.lastModified() > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.lastModified())) else "Unknown"}") },
+                    confirmButton = { TextButton(onClick = { detailsTarget = null }) { Text("Close") } })
             }
             notice?.let { AlertDialog(onDismissRequest = { notice = null }, title = { Text("Supto Manager") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } }) }
         }
@@ -451,6 +468,7 @@ private fun FileRow(file: DocumentFile, click: () -> Unit, delete: () -> Unit, r
             Text(if (file.isDirectory) "Folder" else humanSize(file.length()), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
         }
         Checkbox(checked = selected, onCheckedChange = { toggle() })
+        IconButton(onClick = { detailsTarget = file }) { Icon(Icons.Default.Info, "Details", tint = Color.Gray) }
         IconButton(onClick = rename) { Icon(Icons.Default.Edit, "Rename", tint = Color.Gray) }
         IconButton(onClick = delete) { Icon(Icons.Default.DeleteOutline, "Delete", tint = Color.Gray) }
     }
@@ -593,6 +611,15 @@ private fun copyDocument(context: android.content.Context, source: DocumentFile,
         } ?: error("Cannot read $name")
         return target
     } catch (e: Exception) { target.delete(); throw e }
+}
+
+private fun isDescendant(candidate: DocumentFile, ancestor: DocumentFile): Boolean {
+    var node: DocumentFile? = candidate
+    while (node != null) {
+        if (node.uri == ancestor.uri) return true
+        node = node.parentFile
+    }
+    return false
 }
 
 private fun deleteTree(item: DocumentFile): Boolean {
