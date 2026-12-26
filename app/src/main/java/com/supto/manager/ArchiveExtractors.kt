@@ -12,6 +12,25 @@ import java.io.InputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
 
+private fun rollbackArchiveItems(items: List<DocumentFile>) {
+    items.asReversed().forEach { item ->
+        runCatching {
+            if (item.isDirectory) item.listFiles().forEach { child ->
+                if (child.isDirectory) deleteTreeLocally(child)
+                else child.delete()
+            }
+            item.delete()
+        }
+    }
+}
+
+private fun deleteTreeLocally(item: DocumentFile): Boolean = runCatching {
+    if (item.isDirectory) {
+        item.listFiles().forEach { child -> if (!deleteTreeLocally(child)) return false }
+    }
+    item.delete()
+}.getOrDefault(false)
+
 private const val MAX_ARCHIVE_ENTRIES = 10_000
 private const val MAX_UNPACKED_BYTES = 1024L * 1024L * 1024L
 
@@ -89,7 +108,7 @@ internal fun unrarInto(
                 while (true) {
                     check(!cancelled.get()) { "Operation cancelled" }
                     val header = rar.nextFileHeader() ?: break
-                    val parts = safeZipEntrySegments(header.fileNameString)
+                    val parts = safeZipEntrySegments(header.getFileNameString())
                     val parent = ensureArchiveParent(destination, parts, created)
                     val name = parts.last()
                     if (header.isDirectory) {
@@ -105,7 +124,7 @@ internal fun unrarInto(
         }
         return count
     } catch (error: Exception) {
-        created.asReversed().forEach { runCatching { deleteTree(it) } }
+        rollbackArchiveItems(created)
         throw error
     }
 }
