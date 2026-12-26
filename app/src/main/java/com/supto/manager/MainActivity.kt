@@ -491,7 +491,12 @@ private fun openFile(file: DocumentFile, openFolder: (DocumentFile) -> Unit) {
 @Composable
 private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boolean, favorites: List<String>, recent: List<String>, choose: () -> Unit, browse: () -> Unit, onResult: (DocumentFile) -> Unit, category: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
-    val results = remember(root, query) { if (query.isBlank()) emptyList() else searchTree(root, query) }
+    var results by remember(root) { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(root, query) {
+        if (query.isBlank()) { results = emptyList(); searching = false }
+        else { searching = true; results = withContext(Dispatchers.IO) { searchTree(root, query) }; searching = false }
+    }
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
@@ -509,7 +514,7 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
             )
         )
         if (query.isNotBlank()) {
-            Text("${results.size} matching items", modifier = Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Text(if (searching) "Searching…" else "${results.size} matching items", modifier = Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(results, key = { it.uri.toString() }) { item ->
                     ListItem(
@@ -522,8 +527,8 @@ private fun HomeScreen(modifier: Modifier, root: DocumentFile?, connected: Boole
             }
         } else {
         val ctx = androidx.compose.ui.platform.LocalContext.current
-        val favoriteFiles = favorites.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull() }
-        val recentFiles = recent.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull() }
+        val favoriteFiles = favorites.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull()?.takeIf { it.exists() } }
+        val recentFiles = recent.mapNotNull { uri -> runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri)) }.getOrNull()?.takeIf { it.exists() } }
         if (favoriteFiles.isNotEmpty()) { Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); favoriteFiles.take(8).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onResult(item) }) } }
         if (recentFiles.isNotEmpty()) { Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); recentFiles.take(5).forEach { item -> ListItem(headlineContent = { Text(item.name ?: "File") }, leadingContent = { Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onResult(item) }) } }
         Spacer(Modifier.height(20.dp))
