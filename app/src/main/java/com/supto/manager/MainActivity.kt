@@ -877,18 +877,32 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
                 onChanged()
             }
         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderZip, null); Spacer(Modifier.width(8.dp)); Text("Create ZIP of current folder") }
-        files.filter { it.isFile && it.name?.endsWith(".zip", true) == true }.forEach { archive ->
+        files.filter { file ->
+            file.isFile && file.name?.substringAfterLast('.', "")?.lowercase() in setOf("zip", "rar", "7z")
+        }.forEach { archive ->
+            val extension = archive.name?.substringAfterLast('.', "")?.lowercase()
             OutlinedButton(enabled = !busy && folder != null, onClick = {
                 busy = true
                 scope.launch {
                     val flag = AtomicBoolean(false); cancelFlag = flag
-                    val result = withContext(Dispatchers.IO) { runCatching { unzipInto(context, archive, folder!!, flag) } }
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            when (extension) {
+                                "zip" -> unzipInto(context, archive, folder!!, flag)
+                                "rar" -> unrarInto(context, archive, folder!!, flag)
+                                "7z" -> un7zInto(context, archive, folder!!, flag)
+                                else -> error("Unsupported archive")
+                            }
+                        }
+                    }
                     cancelFlag = null
                     message = result.fold({ "Extracted $it entries" }, { "Extraction failed: ${it.message}" })
                     busy = false
                     onChanged()
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Unarchive, null); Spacer(Modifier.width(8.dp)); Text("Extract ${archive.name}") }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Unarchive, null); Spacer(Modifier.width(8.dp)); Text("Extract ${archive.name}")
+            }
         }
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -897,7 +911,7 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
                 TextButton(onClick = { cancelFlag?.set(true) }) { Text("Cancel") }
             }
         }
-        Text("ZIP create/extract runs in the background. RAR and 7z extraction are not supported yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("Create ZIP and extract ZIP, RAR v7, and 7z archives. Password-protected archives are not supported in this version.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     if (emptyTrashConfirm) {
         AlertDialog(
@@ -1142,7 +1156,7 @@ private fun isDescendant(candidate: DocumentFile, ancestor: DocumentFile): Boole
 }
 
 
-private fun findChildIgnoreCase(parent: DocumentFile, name: String): DocumentFile? =
+internal fun findChildIgnoreCase(parent: DocumentFile, name: String): DocumentFile? =
     parent.listFiles().firstOrNull { it.name.equals(name, ignoreCase = true) }
 
 private fun moveToTrash(item: DocumentFile): Boolean = runCatching {
