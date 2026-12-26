@@ -60,6 +60,9 @@ private fun SuptoApp() {
     var grid by remember { mutableStateOf(true) }
     var sortMode by remember { mutableStateOf("Name") }
     var sortMenu by remember { mutableStateOf(false) }
+    val selectedUris = remember { mutableStateListOf<String>() }
+    var clipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var clipboardCut by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("Home") }
     var refresh by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf(false) }
@@ -154,6 +157,24 @@ private fun SuptoApp() {
                     }
                     OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search files and folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
                     Spacer(Modifier.height(12.dp))
+                    if (category == null && selectedUris.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${selectedUris.size} selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = false; selectedUris.clear(); notice = "Copied to clipboard" }) { Text("Copy") }
+                            TextButton(onClick = { clipboard = files.filter { it.uri.toString() in selectedUris }; clipboardCut = true; selectedUris.clear(); notice = "Ready to move" }) { Text("Cut") }
+                            TextButton(onClick = { selectedUris.clear() }) { Text("Cancel") }
+                        }
+                    }
+                    if (category == null && clipboard.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${clipboard.size} item(s) ready", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                            Button(enabled = folder != null, onClick = {
+                                val result = runCatching { clipboard.forEach { source -> copyDocument(context, source, folder!!); if (clipboardCut) deleteTree(source) } }
+                                if (result.isSuccess) { notice = "Paste completed"; clipboard = emptyList(); clipboardCut = false; refresh++ }
+                                else notice = "Paste failed: ${result.exceptionOrNull()?.message}"
+                            }) { Text("Paste here") }
+                        }
+                    }
                     if (category != null) {
                         when {
                             permissionDenied -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
