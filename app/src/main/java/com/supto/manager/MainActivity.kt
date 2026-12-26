@@ -625,31 +625,56 @@ private fun zipFolder(context: android.content.Context, folder: DocumentFile): D
 
 private fun unzipInto(context: android.content.Context, archive: DocumentFile, destination: DocumentFile): Int {
     var count = 0
-    context.contentResolver.openInputStream(archive.uri)?.use { input ->
-        ZipInputStream(input).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                val safe = entry.name.replace('\\', '/')
-                require(!safe.startsWith("/") && safe.split('/').none { it == ".." }) { "Unsafe ZIP path" }
-                val parts = safe.split('/').filter { it.isNotBlank() }
-                if (parts.isNotEmpty()) {
-                    var parent = destination
-                    parts.dropLast(1).forEach { part -> parent = parent.findFile(part) ?: parent.createDirectory(part) ?: error("Cannot create folder") }
-                    if (entry.isDirectory) parent.findFile(parts.last()) ?: parent.createDirectory(parts.last())
-                    else {
-                        val target = parent.createFile("application/octet-stream", parts.last()) ?: error("Cannot create file")
-                        context.contentResolver.openOutputStream(target.uri)?.use { zip.copyTo(it) } ?: error("Cannot write file")
+    var totalBytes = 0L
+    val created = mutableListOf<DocumentFile>()
+    try {
+        context.contentResolver.openInputStream(archive.uri)?.use { input ->
+            ZipInputStream(input).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val safe = entry.name.replace('\\', '/')
+                    require(!safe.startsWith('/') && safe.split('/').none { it == ".." || it == "." }) { "Unsafe ZIP path" }
+                    val parts = safe.split('/').filter { it.isNotBlank() }
+                    if (parts.isNotEmpty()) {
+                        var parent = destination
+                        parts.dropLast(1).forEach { part ->
+                            val existing = parent.findFile(part)
+                            require(existing == null || existing.isDirectory) { "A file blocks folder $part" }
+                            parent = existing ?: (parent.createDirectory(part) ?: error("Cannot create folder $part")).also { created.add(it) }
+                        }
+                        val name = parts.last()
+                        if (entry.isDirectory) {
+                            val existing = parent.findFile(name)
+                            require(existing == null || existing.isDirectory) { "A file named $name already exists" }
+                            if (existing == null) created.add(parent.createDirectory(name) ?: error("Cannot create folder $name"))
+                        } else {
+                            require(parent.findFile(name) == null) { "An item named $name already exists" }
+                            val target = parent.createFile("application/octet-stream", name) ?: error("Cannot create file $name")
+                            created.add(target)
+                            context.contentResolver.openOutputStream(target.uri)?.use { output ->
+                                val buffer = ByteArray(8192)
+                                while (true) {
+                                    val read = zip.read(buffer)
+                                    if (read < 0) break
+                                    totalBytes += read
+                                    require(totalBytes <= 1024L * 1024L * 1024L) { "ZIP expands beyond 1 GiB safety limit" }
+                                    output.write(buffer, 0, read)
+                                }
+                            } ?: error("Cannot write file $name")
+                        }
+                        count++
+                        require(count <= 10000) { "ZIP has too many entries" }
                     }
-                    count++
-                    require(count <= 10000) { "ZIP has too many entries" }
+                    zip.closeEntry()
                 }
-                zip.closeEntry()
             }
-        }
-    } ?: error("Cannot read archive")
-    return count
+        } ?: error("Cannot read archive")
+        return count
+    } catch (e: Exception) {
+        created.asReversed().forEach { runCatching { it.delete() } }
+        throw e
+    }
 }
-
 private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile): DocumentFile {
     val name = source.name ?: error("Unnamed item")
     require(destination.findFile(name) == null) { "An item named $name already exists" }
