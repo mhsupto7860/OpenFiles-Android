@@ -559,6 +559,8 @@ private fun EmptyState(modifier: Modifier, choose: () -> Unit) {
 private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: DocumentFile?, context: android.content.Context, onChanged: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var emptyTrashConfirm by remember { mutableStateOf(false) }
+    var permanentDeleteTarget by remember { mutableStateOf<DocumentFile?>(null) }
     val stats = remember(files) { scanStorage(files) }
     val largest = remember(files) { findLargestFiles(files, 10) }
     val possibleDuplicates = remember(files) { findPossibleDuplicates(files) }
@@ -588,11 +590,12 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         Spacer(Modifier.height(14.dp))
         Text("Trash", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Items moved here can be restored to their original folder.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (trashItems.isNotEmpty()) OutlinedButton(onClick = { emptyTrashConfirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Empty Trash permanently") }
         if (trashItems.isEmpty()) Text("Trash is empty.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         else trashItems.take(50).forEach { item ->
             ListItem(headlineContent = { Text(item.name?.substringAfter('_', "Trashed item") ?: "Trashed item", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(if (item.isDirectory) "Folder" else humanSize(item.length())) },
-                trailingContent = { TextButton(onClick = { message = if (restoreFromTrash(item)) { onChanged(); "Restored successfully" } else "Could not restore; original name may already exist" }) { Text("Restore") } })
+                trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { message = if (restoreFromTrash(item)) { onChanged(); "Restored successfully" } else "Could not restore; original name may already exist" }) { Text("Restore") }; TextButton(onClick = { permanentDeleteTarget = item }) { Text("Delete", color = Color(0xFFB3261E)) } } })
         }
         Spacer(Modifier.height(14.dp))
         Text("ZIP tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -612,6 +615,14 @@ private fun ToolsScreen(modifier: Modifier, files: List<DocumentFile>, folder: D
         }
         Text("ZIP create/extract runs on-device. RAR and 7z extraction are not supported yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
+    if (emptyTrashConfirm) AlertDialog(onDismissRequest = { emptyTrashConfirm = false }, title = { Text("Empty Trash?") },
+        text = { Text("All items in Trash will be permanently deleted. This cannot be undone.") },
+        confirmButton = { TextButton(onClick = { val failed = trashItems.count { !deleteTree(it) }; emptyTrashConfirm = false; onChanged(); message = if (failed == 0) "Trash emptied" else "$failed item(s) could not be deleted" }) { Text("Empty Trash", color = Color(0xFFB3261E)) } },
+        dismissButton = { TextButton(onClick = { emptyTrashConfirm = false }) { Text("Cancel") } })
+    permanentDeleteTarget?.let { item -> AlertDialog(onDismissRequest = { permanentDeleteTarget = null }, title = { Text("Delete permanently?") },
+        text = { Text("This item cannot be restored after deletion.") },
+        confirmButton = { TextButton(onClick = { val ok = deleteTree(item); permanentDeleteTarget = null; onChanged(); message = if (ok) "Permanently deleted" else "Could not delete item" }) { Text("Delete", color = Color(0xFFB3261E)) } },
+        dismissButton = { TextButton(onClick = { permanentDeleteTarget = null }) { Text("Cancel") } }) }
     message?.let { AlertDialog(onDismissRequest = { message = null }, title = { Text("Storage tools") }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
